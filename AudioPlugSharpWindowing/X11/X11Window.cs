@@ -17,6 +17,8 @@ namespace AudioPlugSharpWindowing;
 /// - The cursor is hidden with a blank cursor. A child window goes fullscreen as an override-redirect window on the
 ///   root covering the screen (no window manager round trips), and back into its parent; on several monitors the
 ///   screen spans them all (per-monitor geometry needs XRandR). A top-level window asks the window manager.
+/// - Detaching moves a child window to the root as a window of its own, transient for its former top-level window,
+///   with its client area where it's asked to be (StaticGravity); it's withdrawn (ICCCM) before it goes back.
 /// - The display scale is 1: X11 has no standard one (Xft.dpi, GDK_SCALE, ... are toolkit conventions).
 /// </summary>
 internal unsafe class X11Window : NativeWindow
@@ -31,7 +33,8 @@ internal unsafe class X11Window : NativeWindow
     static int screen;
     static nuint root;
     static nuint wmProtocols, wmDeleteWindow, netWmName, utf8String, netWmState, netWmStateFullscreen;
-    static nuint netWmStateMaximizedVert, netWmStateMaximizedHorz;
+    static nuint netWmStateMaximizedVert, netWmStateMaximizedHorz, netFrameExtents, netWorkarea;
+    const nuint XA_WM_TRANSIENT_FOR = 68;
     static readonly Dictionary<nuint, X11Window> windows = new();
     static int wakeRead = -1, wakeWrite = -1;
 
@@ -62,6 +65,8 @@ internal unsafe class X11Window : NativeWindow
         netWmStateFullscreen = Atom("_NET_WM_STATE_FULLSCREEN");
         netWmStateMaximizedVert = Atom("_NET_WM_STATE_MAXIMIZED_VERT");
         netWmStateMaximizedHorz = Atom("_NET_WM_STATE_MAXIMIZED_HORZ");
+        netFrameExtents = Atom("_NET_FRAME_EXTENTS");
+        netWorkarea = Atom("_NET_WORKAREA");
     }
 
     static nuint Atom(string name)
@@ -92,6 +97,13 @@ internal unsafe class X11Window : NativeWindow
     bool fullscreen;
     nuint windowedParent;
     int windowedWidth, windowedHeight;
+
+    // Detached: the parent to go back to and where it was (for the close button), and where it was placed on the root
+    // (a move by the user changes that).
+    bool detached;
+    nuint attachedParent;
+    int attachedX, attachedY;
+    int placedX, placedY;
 
     X11Window(bool isChild) => this.isChild = isChild;
 
@@ -128,9 +140,24 @@ internal unsafe class X11Window : NativeWindow
         return child;
     }
 
-    // A window that isn't resizable gets the same minimum and maximum size.
+    // A window that isn't resizable gets the same minimum and maximum size. A detached one keeps its size, with its
+    // client area where it was placed (StaticGravity: the window manager puts the frame around it).
     void SetSizeHints(int width, int height)
     {
+        if (detached)
+        {
+            XSizeHints fixedHints = new()
+            {
+                Flags = USPosition | PPosition | PMinSize | PMaxSize | PWinGravity,
+                X = placedX, Y = placedY,
+                MinWidth = width, MinHeight = height, MaxWidth = width, MaxHeight = height,
+                WinGravity = StaticGravity,
+            };
+            XSetWMNormalHints(display, window, &fixedHints);
+
+            return;
+        }
+
         if (isChild || resizable) return;
         XSizeHints hints = new() { Flags = PMinSize | PMaxSize, MinWidth = width, MinHeight = height, MaxWidth = width, MaxHeight = height };
         XSetWMNormalHints(display, window, &hints);
@@ -265,24 +292,197 @@ internal unsafe class X11Window : NativeWindow
 
     public override bool IsFullscreen => fullscreen;
 
-    // Not yet on X11: the host keeps the panel in the window.
-    public override bool Detach(string title, int x, int y) => false;
+    public override bool IsDetached => detached;
 
-    // Not yet: the window manager's frame (_NET_FRAME_EXTENTS).
-    public override (int Left, int Top, int Right, int Bottom) FrameInsets => (0, 0, 0, 0);
+    public override bool Detach(string title, int x, int y)
+    {
+        if (!isChild || detached || fullscreen)
+            return detached;
+
+        nuint parent = Parent(window);
+        XWindowAttributes a;
+
+        if ((parent == 0) || (XGetWindowAttributes(display, window, &a) == 0))
+            return false;
+
+        attachedParent = parent;
+        attachedX = a.X;
+        attachedY = a.Y;
+
+        // Its client area at (x, y) from the owner's, moved onto the work area with room for a frame like the owner's
+        // (the right and bottom edges first, so the left and top edges stay on it)
+        RootPosition(parent, out int ownerX, out int ownerY);
+        WorkArea(out int areaX, out int areaY, out int areaWidth, out int areaHeight);
+
+        var frame = FrameInsetsOf(parent);
+
+        int left = Math.Min(ownerX + x, areaX + areaWidth - frame.Right - a.Width);
+        int top = Math.Min(ownerY + y, areaY + areaHeight - frame.Bottom - a.Height);
+
+        placedX = Math.Max(left, areaX + frame.Left);
+        placedY = Math.Max(top, areaY + frame.Top);
+
+        XUnmapWindow(display, window);
+        XReparentWindow(display, window, root, placedX, placedY);
+
+        detached = true;
+
+        SetSizeHints(a.Width, a.Height);
+        XSetTransientForHint(display, window, parent);
+
+        nuint delete = wmDeleteWindow;
+        XSetWMProtocols(display, window, &delete, 1); // the close button sends a message (CloseDetached)
+
+        SetTitle(title);
+
+        XMapRaised(display, window);
+        XSync(display, 0);
+
+        return true;
+    }
+
+    public override void Attach(int x, int y)
+    {
+        if (!detached)
+            return;
+
+        // Withdrawn (ICCCM 4.1.4): unmapped, and a synthetic UnmapNotify for the window manager, which then takes its
+        // frame away and puts the window back on the root. Waited for (briefly): it could otherwise do that after the
+        // window is back in its parent.
+        XUnmapWindow(display, window);
+
+        XEvent e = default;
+        e.Type = UnmapNotify;
+        e.Window = root;
+        e.EventWindow = window;
+        e.UnmapFromConfigure = 0;
+        XSendEvent(display, root, 0, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+        XSync(display, 0);
+
+        for (int i = 0; (i < 50) && (Parent(window) != root); i++)
+        {
+            Thread.Sleep(10);
+            XSync(display, 0);
+        }
+
+        XDeleteProperty(display, window, XA_WM_TRANSIENT_FOR);
+        XReparentWindow(display, window, attachedParent, x, y);
+        XMapWindow(display, window);
+        XSync(display, 0);
+
+        detached = false;
+
+        // The top-level window passes focus on to its content
+        XWindowAttributes parentAttributes;
+        if ((XGetWindowAttributes(display, attachedParent, &parentAttributes) != 0) && (parentAttributes.MapState == IsViewable))
+            XSetInputFocus(display, attachedParent, RevertToParent, 0);
+
+        XFlush(display);
+    }
+
+    // The close button on a detached window.
+    void CloseDetached()
+    {
+        if (RaiseCloseRequested())
+            Attach(attachedX, attachedY);
+    }
+
+    public override (int Left, int Top, int Right, int Bottom) FrameInsets =>
+        (isChild && !detached) ? (0, 0, 0, 0) : FrameInsetsOf(window);
 
     public override bool TryGetDetachedPosition(out int x, out int y)
     {
         x = y = 0;
 
-        return false;
+        if (!detached)
+            return false;
+
+        RootPosition(window, out int clientX, out int clientY);
+
+        if ((clientX == placedX) && (clientY == placedY))
+            return false;
+
+        RootPosition(attachedParent, out int ownerX, out int ownerY);
+
+        x = clientX - ownerX;
+        y = clientY - ownerY;
+
+        return true;
     }
 
-    public override void Attach(int x, int y)
+    static nuint Parent(nuint w)
     {
+        nuint rootWindow, parent;
+        nuint* children = null;
+        uint count;
+
+        if (XQueryTree(display, w, &rootWindow, &parent, &children, &count) == 0)
+            return 0;
+
+        if (children != null) XFree(children);
+
+        return parent;
     }
 
-    public override bool IsDetached => false;
+    // Where the window's client area's top left is on the root.
+    static void RootPosition(nuint w, out int x, out int y)
+    {
+        int rootX, rootY;
+        nuint child;
+
+        if (XTranslateCoordinates(display, w, root, 0, 0, &rootX, &rootY, &child) == 0)
+            rootX = rootY = 0;
+
+        x = rootX;
+        y = rootY;
+    }
+
+    // The window manager's frame around a window (_NET_FRAME_EXTENTS: left, right, top, bottom), or none.
+    static (int Left, int Top, int Right, int Bottom) FrameInsetsOf(nuint w)
+    {
+        Span<long> extents = stackalloc long[4];
+
+        if (!ReadCardinals(w, netFrameExtents, extents))
+            return (0, 0, 0, 0);
+
+        return ((int)extents[0], (int)extents[2], (int)extents[1], (int)extents[3]);
+    }
+
+    // The window manager's work area (_NET_WORKAREA, the first desktop's), or the screen.
+    static void WorkArea(out int x, out int y, out int width, out int height)
+    {
+        Span<long> area = stackalloc long[4];
+
+        if (ReadCardinals(root, netWorkarea, area) && (area[2] > 0) && (area[3] > 0))
+        {
+            (x, y, width, height) = ((int)area[0], (int)area[1], (int)area[2], (int)area[3]);
+
+            return;
+        }
+
+        (x, y, width, height) = (0, 0, XDisplayWidth(display, screen), XDisplayHeight(display, screen));
+    }
+
+    // A CARDINAL[] property's first values (format 32: longs, on 64-bit)
+    static bool ReadCardinals(nuint w, nuint property, Span<long> values)
+    {
+        nuint type, count, after;
+        int format;
+        byte* data = null;
+
+        if ((XGetWindowProperty(display, w, property, 0, values.Length, 0, XA_CARDINAL, &type, &format, &count, &after, &data) != 0) ||
+            (data == null))
+            return false;
+
+        bool read = (format == 32) && ((int)count >= values.Length);
+
+        if (read)
+            new ReadOnlySpan<long>(data, values.Length).CopyTo(values);
+
+        XFree(data);
+
+        return read;
+    }
 
     public override bool SetFullscreen(bool fullscreen)
     {
@@ -510,7 +710,9 @@ internal unsafe class X11Window : NativeWindow
                 break;
 
             case ClientMessage:
-                if (e->MessageType == wmProtocols && (nuint)e->Data0 == wmDeleteWindow && RaiseCloseRequested())
+                if (detached && e->MessageType == wmProtocols && (nuint)e->Data0 == wmDeleteWindow)
+                    CloseDetached();
+                else if (e->MessageType == wmProtocols && (nuint)e->Data0 == wmDeleteWindow && RaiseCloseRequested())
                 {
                     XDestroyWindow(display, window);
                     XFlush(display);

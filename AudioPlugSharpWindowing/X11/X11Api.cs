@@ -11,7 +11,7 @@ internal static unsafe class X11Api
     // Event types
     public const int KeyPress = 2, KeyRelease = 3, ButtonPress = 4, ButtonRelease = 5, MotionNotify = 6,
         EnterNotify = 7, LeaveNotify = 8, FocusIn = 9, FocusOut = 10, Expose = 12, DestroyNotify = 17,
-        ConfigureNotify = 22, ClientMessage = 33;
+        UnmapNotify = 18, ConfigureNotify = 22, ClientMessage = 33;
 
     // Event masks
     public const long KeyPressMask = 1L << 0, KeyReleaseMask = 1L << 1, ButtonPressMask = 1L << 2,
@@ -31,7 +31,9 @@ internal static unsafe class X11Api
     public const int RevertToPointerRoot = 1, RevertToParent = 2;
     public const int InputOutput = 1;
     public const int PropModeReplace = 0;
-    public const long PMinSize = 1 << 4, PMaxSize = 1 << 5;
+    public const long USPosition = 1 << 0, PPosition = 1 << 2, PMinSize = 1 << 4, PMaxSize = 1 << 5, PWinGravity = 1 << 9;
+    public const int StaticGravity = 10;
+    public const nuint XA_CARDINAL = 6;
 
     /// <summary>XEvent: a union of 24 longs. Fields are read at their offsets in the event structure of each type.</summary>
     [StructLayout(LayoutKind.Explicit, Size = 192)]
@@ -49,9 +51,13 @@ internal static unsafe class X11Api
         [FieldOffset(80)] public int CrossingMode;  // crossing
         [FieldOffset(96)] public uint CrossingState;
 
-        // XConfigureEvent
+        // XConfigureEvent (x and y are in the root's coordinates when the window manager sends it), XUnmapEvent
+        [FieldOffset(40)] public nuint EventWindow; // xconfigure.window, xunmap.window
+        [FieldOffset(48)] public int ConfigureX;
+        [FieldOffset(52)] public int ConfigureY;
         [FieldOffset(56)] public int ConfigureWidth;
         [FieldOffset(60)] public int ConfigureHeight;
+        [FieldOffset(48)] public int UnmapFromConfigure;
 
         // XClientMessageEvent
         [FieldOffset(40)] public nuint MessageType;
@@ -78,6 +84,8 @@ internal static unsafe class X11Api
     [StructLayout(LayoutKind.Explicit, Size = 136)]
     public struct XWindowAttributes
     {
+        [FieldOffset(0)] public int X;
+        [FieldOffset(4)] public int Y;
         [FieldOffset(8)] public int Width;
         [FieldOffset(12)] public int Height;
         [FieldOffset(92)] public int MapState;
@@ -87,10 +95,13 @@ internal static unsafe class X11Api
     public struct XSizeHints
     {
         [FieldOffset(0)] public long Flags;
+        [FieldOffset(8)] public int X;
+        [FieldOffset(12)] public int Y;
         [FieldOffset(24)] public int MinWidth;
         [FieldOffset(28)] public int MinHeight;
         [FieldOffset(32)] public int MaxWidth;
         [FieldOffset(36)] public int MaxHeight;
+        [FieldOffset(72)] public int WinGravity;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -132,6 +143,14 @@ internal static unsafe class X11Api
     public static extern int XChangeProperty(nint display, nuint window, nuint property, nuint type, int format, int mode,
         byte* data, int count);
     [DllImport(X11)] public static extern int XSetWMProtocols(nint display, nuint window, nuint* protocols, int count);
+    [DllImport(X11)] public static extern int XSetTransientForHint(nint display, nuint window, nuint owner);
+    [DllImport(X11)] public static extern int XDeleteProperty(nint display, nuint window, nuint property);
+    [DllImport(X11)]
+    public static extern int XGetWindowProperty(nint display, nuint window, nuint property, nint offset, nint length,
+        int delete, nuint requestedType, nuint* actualType, int* actualFormat, nuint* count, nuint* bytesAfter, byte** data);
+    [DllImport(X11)]
+    public static extern int XTranslateCoordinates(nint display, nuint from, nuint to, int x, int y, int* toX, int* toY,
+        nuint* child);
     [DllImport(X11)] public static extern void XSetWMNormalHints(nint display, nuint window, XSizeHints* hints);
     [DllImport(X11)] public static extern int XSetInputFocus(nint display, nuint window, int revertTo, nuint time);
     [DllImport(X11)] public static extern int XSendEvent(nint display, nuint window, int propagate, long eventMask, XEvent* e);

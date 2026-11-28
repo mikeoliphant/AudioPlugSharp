@@ -140,7 +140,22 @@ unsafe class X11Driver : WindowDriver
         XFlush(display);
     }
 
-    public override bool IsTopLevel(nint window) => Parent(window) == root;
+    // On the root, or managed by a window manager (which puts it in a frame of its own and gives it WM_STATE).
+    public override bool IsTopLevel(nint window)
+    {
+        if (Parent(window) == root)
+            return true;
+
+        nuint type, count, after;
+        int format;
+        byte* data = null;
+
+        XGetWindowProperty(display, (nuint)window, Atom("WM_STATE"), 0, 1, 0, 0, &type, &format, &count, &after, &data);
+
+        if (data != null) XFree(data);
+
+        return type != 0;
+    }
 
     public override bool IsChildOf(nint window, nint parent) => Parent(window) == (nuint)parent;
 
@@ -187,6 +202,9 @@ unsafe class X11Driver : WindowDriver
     [DllImport(X11)] static extern int XSendEvent(nint display, nuint window, int propagate, long mask, byte* e);
     [DllImport(X11)] static extern int XFlush(nint display);
     [DllImport(X11)] static extern nuint XInternAtom(nint display, byte* name, int onlyIfExists);
+    [DllImport(X11)]
+    static extern int XGetWindowProperty(nint display, nuint window, nuint property, nint offset, nint length, int delete,
+        nuint requestedType, nuint* actualType, int* actualFormat, nuint* count, nuint* bytesAfter, byte** data);
     [DllImport(X11)] static extern int XResizeWindow(nint display, nuint window, uint width, uint height);
     [DllImport(X11)] static extern nint XGetImage(nint display, nuint window, int x, int y, uint width, uint height, ulong planes, int format);
     [DllImport(X11)] static extern ulong XGetPixel(nint image, int x, int y);

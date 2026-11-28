@@ -722,10 +722,11 @@ public class StandaloneHost : IAudioHost
             {
                 // Its frame's left edge at the window's middle, and centered vertically on it. Both frames are alike
                 // (this window's insets are the settings window's too), so the client areas' heights give the frames'.
+                // The window is the editor's size now (on X11 it may not have taken it yet).
                 var frame = window.FrameInsets;
 
-                x = (window.ClientWidth + frame.Left + frame.Right) / 2;
-                y = (window.ClientHeight - height) / 2;
+                x = (editorWindow.ClientWidth + frame.Left + frame.Right) / 2;
+                y = (editorWindow.ClientHeight - height) / 2;
             }
 
             stripDetached = strip.Detach($"{plugin.PluginName}: Audio", x, y, width, height);
