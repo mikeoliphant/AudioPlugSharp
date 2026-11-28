@@ -17,9 +17,6 @@ public readonly record struct StatusItem(string Text, bool Warning = false);
 /// plugin's load context), so neither changes the other's fonts, colors or settings. Items are shown in priority
 /// order, as many as fit beside the button, the first that doesn't fit cut short (see <see cref="StatusRow"/>). Runs
 /// on the UI thread.
-/// <para>For a plugin without an editor of its own, the strip's window also shows an editor generated from the
-/// plugin's parameters (a <see cref="ParameterPanel"/>) above the strip: one layout for both, since a copy of UILayout
-/// has one layout.</para>
 /// </summary>
 public class StatusStrip : IDisposable
 {
@@ -38,7 +35,6 @@ public class StatusStrip : IDisposable
     readonly MonoGameLayout layout;
     readonly StatusRow row;
     readonly AudioSettingsPanel? panel;
-    readonly ParameterPanel? parameterPanel;
     readonly TextButton? audioButton;
     readonly UIElement? divider;
     IReadOnlyList<StatusItem> items = [];
@@ -48,19 +44,9 @@ public class StatusStrip : IDisposable
 
     /// <summary>Creates the strip's window in <paramref name="parent"/>'s client area (pixels). With a panel (made
     /// once the strip's layout exists), the strip has an Audio button that opens the panel below it, set off from the
-    /// strip by a divider line. With parameters, a generated editor for them is above the strip (<see cref="EditorSize"/>
-    /// gives its size).</summary>
-    public StatusStrip(NativeWindow parent, int y, int width, int height, double scale, Func<StatusStrip, AudioSettingsPanel>? createPanel = null,
-        IReadOnlyList<AudioPluginParameter>? parameters = null)
+    /// strip by a divider line.</summary>
+    public StatusStrip(NativeWindow parent, int y, int width, int height, double scale, Func<StatusStrip, AudioSettingsPanel>? createPanel = null)
     {
-        if ((parameters != null) && (parameters.Count > 0))
-        {
-            EditorSize(parameters, out uint editorWidth, out uint editorHeight);
-
-            EditorWidth = (int)editorWidth;
-            EditorHeight = (int)editorHeight;
-        }
-
         window = parent.CreateChild(0, y, width, height);
 
         try
@@ -101,19 +87,6 @@ public class StatusStrip : IDisposable
                 VerticalAlignment = EVerticalAlignment.Stretch,
                 BackgroundColor = Background,
             };
-
-            if (EditorHeight > 0)
-            {
-                // EditorHeight high (its cells and padding, until the window is resized: SetEditorHeight)
-                parameterPanel = new ParameterPanel(parameters!)
-                {
-                    VerticalAlignment = EVerticalAlignment.Top,
-                };
-
-                SetPanelHeight();
-
-                root.Children.Add(parameterPanel);
-            }
 
             root.Children.Add(stripRow);
 
@@ -177,46 +150,8 @@ public class StatusStrip : IDisposable
     /// <summary>The settings panel, if the strip has one.</summary>
     public AudioSettingsPanel? Panel => panel;
 
-    /// <summary>The height the strip's window needs, in logical units: the generated editor (if any), the strip, and
-    /// the panel when it's open.</summary>
-    public int TotalHeight => EditorHeight + HeightBelowEditor;
-
-    /// <summary>The height below the generated editor, in logical units: the strip, and the panel when it's open.</summary>
-    public int HeightBelowEditor => Height + (open ? panelHeight : 0);
-
-    /// <summary>Whether the strip's window shows an editor generated from the parameters.</summary>
-    public bool HasEditor => parameterPanel != null;
-
-    /// <summary>The generated editor's size in logical units, or 0 without one: its height is the one it was given last
-    /// (<see cref="SetEditorHeight"/>), its width the one it was made for.</summary>
-    public int EditorWidth { get; }
-    public int EditorHeight { get; private set; }
-
-    /// <summary>The generated editor's height, in logical units (at least 1): the window was resized. Its width is the
-    /// window's.</summary>
-    public void SetEditorHeight(int height)
-    {
-        if ((parameterPanel == null) || (height == EditorHeight))
-            return;
-
-        EditorHeight = Math.Max(1, height);
-
-        SetPanelHeight();
-
-        layout.UpdateLayout();
-    }
-
-    // The generated editor EditorHeight high: its desired height doesn't include its padding, which UILayout adds
-    void SetPanelHeight()
-    {
-        float padding = parameterPanel!.Padding.Top + parameterPanel.Padding.Bottom;
-
-        parameterPanel.DesiredHeight = Math.Max(1, EditorHeight - padding);
-    }
-
-    /// <summary>The size of the editor generated for the parameters, in logical units.</summary>
-    public static void EditorSize(IReadOnlyList<AudioPluginParameter> parameters, out uint width, out uint height) =>
-        ParameterPanel.GetSize(parameters.Count, 0, out width, out height);
+    /// <summary>The height the strip's window needs, in logical units: the strip, and the panel when it's open.</summary>
+    public int TotalHeight => Height + (open ? panelHeight : 0);
 
     /// <summary>Opens or closes the panel, at the start of the next tick (not while the layout handles input).</summary>
     public void SetOpen(bool value)
@@ -283,9 +218,6 @@ public class StatusStrip : IDisposable
         // Open or not: device work started while it was open finishes.
         panel?.Tick(secondsElapsed);
 
-        // The generated editor follows the parameters' values (restored state, the plugin changing them)
-        parameterPanel?.Update();
-
         host.Tick((float)secondsElapsed);
     }
 
@@ -303,10 +235,8 @@ public class StatusStrip : IDisposable
             case WindowInputEventType.MouseUp:
                 host.MouseButton((int)e.Button, e.Type == WindowInputEventType.MouseDown, e.X, e.Y);
 
-                // On the strip itself (not the generated editor or the panel): the host gives the keys back to the
-                // editor.
-                if (e.Type == WindowInputEventType.MouseDown && e.Y >= EditorHeight * layout.TotalScale &&
-                    e.Y < (EditorHeight + Height) * layout.TotalScale) Clicked?.Invoke();
+                // On the strip itself (not the panel): the host gives the keys back to the editor.
+                if (e.Type == WindowInputEventType.MouseDown && e.Y < Height * layout.TotalScale) Clicked?.Invoke();
 
                 return true;
 

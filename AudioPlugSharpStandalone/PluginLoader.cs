@@ -40,18 +40,41 @@ public static class PluginLoader
         if (!typeof(IAudioPlugin).IsAssignableFrom(pluginType) || (pluginType.GetConstructor(Type.EmptyTypes) == null))
             throw new ArgumentException($"{pluginType} isn't an IAudioPlugin with a parameterless constructor", nameof(pluginType));
 
+        AssemblyName assemblyName = pluginType.Assembly.GetName();
+
+        var context = new PluginLoadContext(ApplicationPath(), assemblyName.Name!);
+        Assembly assembly = context.LoadFromAssemblyName(assemblyName);
+        Type type = assembly.GetType(pluginType.FullName!, throwOnError: true)!;
+
+        return (IAudioPlugin)Activator.CreateInstance(type)!;
+    }
+
+    /// <summary>
+    /// Creates an editor generated from <paramref name="parameters"/> (AudioPlugSharpUILayout's GeneratedEditor), for a
+    /// plugin without an editor of its own. It loads in a context of its own, as a plugin does, resolved through the
+    /// application's .deps.json: its UILayout is another copy than the status strip's.
+    /// </summary>
+    internal static IAudioPluginEditor LoadGeneratedEditor(IReadOnlyList<AudioPluginParameter> parameters, uint minWidth, string name)
+    {
+        Type editorType = typeof(AudioPlugSharpUILayout.GeneratedEditor);
+        AssemblyName assemblyName = editorType.Assembly.GetName();
+
+        var context = new PluginLoadContext(ApplicationPath(), "Generated editor");
+        Assembly assembly = context.LoadFromAssemblyName(assemblyName);
+        Type type = assembly.GetType(editorType.FullName!, throwOnError: true)!;
+
+        return (IAudioPluginEditor)Activator.CreateInstance(type, parameters, minWidth, name)!;
+    }
+
+    // The application's assembly, whose .deps.json resolves what it's built with.
+    static string ApplicationPath()
+    {
         string application = Assembly.GetEntryAssembly()?.Location ?? "";
 
         if (application == "")
             throw new InvalidOperationException("The application's assembly has no file (single-file publishing isn't supported)");
 
-        AssemblyName assemblyName = pluginType.Assembly.GetName();
-
-        var context = new PluginLoadContext(application, assemblyName.Name!);
-        Assembly assembly = context.LoadFromAssemblyName(assemblyName);
-        Type type = assembly.GetType(pluginType.FullName!, throwOnError: true)!;
-
-        return (IAudioPlugin)Activator.CreateInstance(type)!;
+        return application;
     }
 
     class PluginLoadContext : AssemblyLoadContext

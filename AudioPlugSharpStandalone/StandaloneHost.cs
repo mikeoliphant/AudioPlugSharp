@@ -28,7 +28,8 @@ public class StandaloneHost : IAudioHost
 {
     readonly IAudioPlugin plugin;
     readonly IAudioPluginProcessor processor;
-    readonly IAudioPluginEditor? editor;
+    // The plugin's editor, or one generated from its parameters (RunWindow).
+    IAudioPluginEditor? editor;
 
     AudioEngine? engine;
     PortBinding? inputBinding, outputBinding;
@@ -513,38 +514,46 @@ public class StandaloneHost : IAudioHost
     // ---- window and editor (UI thread) --------------------------------------------------------------------------
     //
     // The window's client area is the editor with the status strip below it, the full width. The editor keeps the
-    // size it asks for; the window is sized around the two. Without an editor (or editor support), the strip's window
-    // shows an editor generated from the plugin's parameters above the strip (the strip alone for a plugin without
-    // parameters). If the strip can't be created (no OpenGL), the window is the editor alone.
+    // size it asks for; the window is sized around the two. Without an editor (or editor support), the editor is one
+    // generated from the plugin's parameters, in a load context of its own as a plugin's is (the strip alone for a
+    // plugin without parameters). If the strip can't be created (no OpenGL), the window is the editor alone.
 
     NativeWindow? window, editorWindow;
     StatusStrip? strip;
     bool editorOpen;
     double scale = 1;
     int uiThreadId;
+    // The window's width without an editor (the strip alone), and the generated editor's least: the strip's items fit.
     const uint NoEditorWidth = 400;
-    uint windowWidthWithoutEditor = NoEditorWidth;   // At least as wide as the generated editor, until resized
 
     void RunWindow()
     {
         uiThreadId = Environment.CurrentManagedThreadId;
         NativeWindowType? type = NativeWindow.PlatformWindowType;
-        bool showEditor = editor != null && editor.HasUserInterface && type != null && editor.IsEditorWindowTypeSupported((EditorWindowType)type.Value);
+        bool showEditor = EditorShows(editor, type);
 
-        // Without an editor, one generated from the parameters, in the strip's window
-        IReadOnlyList<AudioPluginParameter>? generated = (!showEditor && (processor.Parameters?.Count > 0)) ? processor.Parameters : null;
-        uint generatedWidth = 0, generatedHeight = 0;
+        if (!showEditor && (processor.Parameters?.Count > 0) && (type != null))
+        {
+            try
+            {
+                IAudioPluginEditor generated = PluginLoader.LoadGeneratedEditor(processor.Parameters, NoEditorWidth, plugin.PluginName);
 
-        if (generated != null)
-            StatusStrip.EditorSize(generated, out generatedWidth, out generatedHeight);
+                if (EditorShows(generated, type))
+                {
+                    editor = generated;
+                    showEditor = true;
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Log("No generated editor: " + e.Message);
+            }
+        }
 
-        windowWidthWithoutEditor = Math.Max(NoEditorWidth, generatedWidth);
+        uint width = showEditor ? editor!.EditorWidth : NoEditorWidth, height = showEditor ? editor!.EditorHeight : 0;
+        int stripHeight = StatusStrip.Height;
 
-        uint width = showEditor ? editor!.EditorWidth : windowWidthWithoutEditor, height = showEditor ? editor!.EditorHeight : 0;
-        int stripHeight = (int)generatedHeight + StatusStrip.Height;
-
-        window = NativeWindow.CreateTopLevel(plugin.PluginName, (int)width, (int)height + stripHeight,
-            showEditor ? editor!.CanResizeEditor : (generated != null));
+        window = NativeWindow.CreateTopLevel(plugin.PluginName, (int)width, (int)height + stripHeight, showEditor && editor!.CanResizeEditor);
 
         scale = window.Scale;
         window.SetClientSize(Pixels(width), Pixels(height) + Pixels(stripHeight));
@@ -554,7 +563,7 @@ public class StandaloneHost : IAudioHost
         try
         {
             strip = new StatusStrip(window, Pixels(height), window.ClientWidth, Pixels(stripHeight), scale,
-                s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false)), generated);
+                s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false)));
 
             strip.Clicked += () =>
             {
@@ -569,7 +578,6 @@ public class StandaloneHost : IAudioHost
 
             if (!showEditor) height = 100;
 
-            window.SetResizable(showEditor && editor!.CanResizeEditor); // nothing to resize without the strip's editor
             window.SetClientSize(Pixels(width), Pixels(height));
         }
 
@@ -613,6 +621,10 @@ public class StandaloneHost : IAudioHost
         }
     }
 
+    // Whether the editor can be shown in this platform's windows.
+    static bool EditorShows(IAudioPluginEditor? editor, NativeWindowType? type) =>
+        editor != null && editor.HasUserInterface && type != null && editor.IsEditorWindowTypeSupported((EditorWindowType)type.Value);
+
     int Pixels(uint units) => Math.Max(1, (int)Math.Round(units * scale));
 
     int Pixels(int units) => Pixels((uint)units);
@@ -630,16 +642,16 @@ public class StandaloneHost : IAudioHost
 
     bool PanelOpen => strip?.IsOpen == true;
 
-    // The user can resize the window for an editor that can take another size (the plugin's, or the generated one),
-    // and while the settings panel is open, whatever the editor (a fixed one keeps its size: ArrangeChildren).
-    bool WindowResizable => PanelOpen || (editorOpen ? editor!.CanResizeEditor : (strip?.HasEditor == true));
+    // The user can resize the window for an editor that can take another size, and while the settings panel is open,
+    // whatever the editor (a fixed one keeps its size: ArrangeChildren).
+    bool WindowResizable => PanelOpen || (editorOpen && editor!.CanResizeEditor);
 
     // The window's client area for the editor at its size (or the strip alone), and the strip. The settings panel needs
     // a minimum width: the window widens to it while the panel is open, and the editor keeps its size (the reverse of
     // ArrangeChildren).
     void SizeWindowToContent()
     {
-        int width = editorOpen ? Pixels(editor!.EditorWidth) : Pixels(windowWidthWithoutEditor);
+        int width = editorOpen ? Pixels(editor!.EditorWidth) : Pixels(NoEditorWidth);
 
         if (PanelOpen)
         {
@@ -654,10 +666,9 @@ public class StandaloneHost : IAudioHost
         window!.SetClientSize(width, height + StripPixels);
     }
 
-    // The editor's size (pixels) when the settings panel opened; the generated editor's height (units).
+    // The editor's size (pixels) when the settings panel opened.
     int editorWidthAtOpen;
     int editorHeightAtOpen;
-    int generatedHeightAtOpen;
 
     // The panel opened or closed: the window grows downward for it (and widens to its minimum), and back. The user can
     // resize it while the panel is open.
@@ -668,9 +679,6 @@ public class StandaloneHost : IAudioHost
             editorWidthAtOpen = editorWindow.ClientWidth;
             editorHeightAtOpen = editorWindow.ClientHeight;
         }
-
-        if (PanelOpen && strip != null)
-            generatedHeightAtOpen = strip.EditorHeight;
 
         window!.SetResizable(WindowResizable);
 
@@ -686,27 +694,11 @@ public class StandaloneHost : IAudioHost
     // window about as tall as the screen at most) cuts off the panel's bottom, not the editor.
     //
     // An editor that can't be resized keeps its size whatever the window's (resizable while the panel is open), with the
-    // strip below it. Without an editor of the plugin's, the generated one takes the window's width and what height the
-    // strip and panel leave, and the window's size then is the one it comes back to when the panel closes.
+    // strip below it. Without an editor, the strip takes the window.
     void ArrangeChildren(int width, int height)
     {
         if (!editorOpen)
         {
-            if (strip?.HasEditor == true)
-            {
-                int units = (int)Units(height);
-                int generatedHeight = units - strip.HeightBelowEditor;
-
-                // As for the plugin's editor: a window too short for the editor and the panel cuts off the panel
-                if (PanelOpen)
-                    generatedHeight = Math.Max(generatedHeight, Math.Min(generatedHeightAtOpen, units));
-
-                strip.SetEditorHeight(generatedHeight);
-
-                if (!PanelOpen)
-                    windowWidthWithoutEditor = Units(width);
-            }
-
             strip?.SetBounds(0, width, StripPixels);
 
             return;
