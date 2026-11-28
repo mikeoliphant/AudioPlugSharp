@@ -82,11 +82,12 @@ public abstract class NativeWindow : IDisposable
     /// Moves a child window out of its parent into a window of its own, with a title bar, owned by the parent's
     /// top-level window (its owner: it stays above it and minimizes with it). Its client area keeps its size, with its
     /// top left (x, y) pixels from the owner's client area's, and the window is moved onto the monitor's work area if it
-    /// doesn't fit there. It's the same window (an OpenGL context on it keeps working). The title bar's close button
+    /// doesn't fit there. The user can resize it, down to <paramref name="minWidth"/> x <paramref name="minHeight"/>
+    /// (client pixels). It's the same window (an OpenGL context on it keeps working). The title bar's close button
     /// raises <see cref="CloseRequested"/>: without a handler, or if it returns true, the window goes back where it was
     /// (<see cref="Attach"/>). Returns whether it's detached now (false if not supported).
     /// </summary>
-    public abstract bool Detach(string title, int x, int y);
+    public abstract bool Detach(string title, int x, int y, int minWidth, int minHeight);
 
     /// <summary>How far the window's frame as drawn (borders and title bar, not invisible resize borders) reaches beyond
     /// its client area on each side, in pixels: 0 for a child window.</summary>

@@ -104,6 +104,7 @@ internal unsafe class X11Window : NativeWindow
     nuint attachedParent;
     int attachedX, attachedY;
     int placedX, placedY;
+    int detachedMinWidth, detachedMinHeight;
 
     X11Window(bool isChild) => this.isChild = isChild;
 
@@ -140,20 +141,20 @@ internal unsafe class X11Window : NativeWindow
         return child;
     }
 
-    // A window that isn't resizable gets the same minimum and maximum size. A detached one keeps its size, with its
+    // A window that isn't resizable gets the same minimum and maximum size. A detached one gets its minimum, with its
     // client area where it was placed (StaticGravity: the window manager puts the frame around it).
     void SetSizeHints(int width, int height)
     {
         if (detached)
         {
-            XSizeHints fixedHints = new()
+            XSizeHints detachedHints = new()
             {
-                Flags = USPosition | PPosition | PMinSize | PMaxSize | PWinGravity,
+                Flags = USPosition | PPosition | PMinSize | PWinGravity,
                 X = placedX, Y = placedY,
-                MinWidth = width, MinHeight = height, MaxWidth = width, MaxHeight = height,
+                MinWidth = detachedMinWidth, MinHeight = detachedMinHeight,
                 WinGravity = StaticGravity,
             };
-            XSetWMNormalHints(display, window, &fixedHints);
+            XSetWMNormalHints(display, window, &detachedHints);
 
             return;
         }
@@ -294,7 +295,7 @@ internal unsafe class X11Window : NativeWindow
 
     public override bool IsDetached => detached;
 
-    public override bool Detach(string title, int x, int y)
+    public override bool Detach(string title, int x, int y, int minWidth, int minHeight)
     {
         if (!isChild || detached || fullscreen)
             return detached;
@@ -308,6 +309,8 @@ internal unsafe class X11Window : NativeWindow
         attachedParent = parent;
         attachedX = a.X;
         attachedY = a.Y;
+        detachedMinWidth = minWidth;
+        detachedMinHeight = minHeight;
 
         // Its client area at (x, y) from the owner's, moved onto the work area with room for a frame like the owner's
         // (the right and bottom edges first, so the left and top edges stay on it)

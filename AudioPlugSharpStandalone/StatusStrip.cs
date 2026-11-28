@@ -74,9 +74,11 @@ public class StatusStrip : IDisposable
                 ChildSpacing = Spacing,
             };
 
+            // Its height whatever the window's (a bigger detached window gives the panel the room)
             var stripRow = new Dock
             {
                 HorizontalAlignment = EHorizontalAlignment.Stretch,
+                VerticalAlignment = EVerticalAlignment.Top,
                 DesiredHeight = Height,
                 Padding = new LayoutPadding(Margin, 0),
             };
@@ -189,14 +191,17 @@ public class StatusStrip : IDisposable
 
     /// <summary>Moves the strip's window out of the main window into one of its own, titled <paramref name="title"/>,
     /// its client area <paramref name="width"/> x <paramref name="height"/> pixels with its top left at (x, y) pixels
-    /// from the main window's client area's (moved onto the screen if it doesn't fit there). Returns false where windows can't
-    /// detach.</summary>
+    /// from the main window's client area's (moved onto the screen if it doesn't fit there). The user can make it bigger
+    /// (the panel's lists grow), not smaller. Returns false where windows can't detach.</summary>
     public bool Detach(string title, int x, int y, int width, int height)
     {
-        // Sized first, so the window is placed on the screen at its full size
-        window.SetClientSize(Math.Max(width, 1), Math.Max(height, 1));
+        width = Math.Max(width, 1);
+        height = Math.Max(height, 1);
 
-        if (!window.Detach(title, x, y))
+        // Sized first, so the window is placed on the screen at its full size
+        window.SetClientSize(width, height);
+
+        if (!window.Detach(title, x, y, width, height))
             return false;
 
         // The window's close button, Cancel and OK close the panel: the items take the button's room.

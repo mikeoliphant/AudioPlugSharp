@@ -63,7 +63,9 @@ public class AudioSettingsPanel : VerticalStack
         this.close = close;
         this.hasMidiInput = hasMidiInput;
 
+        // Given more room than it needs (a window made bigger), the channel and MIDI lists grow.
         HorizontalAlignment = EHorizontalAlignment.Stretch;
+        VerticalAlignment = EVerticalAlignment.Stretch;
         BackgroundColor = Layout.Current.Theme.Background; // darker than the status strip above it
         Padding = new LayoutPadding(Spacing, Spacing, Spacing, Spacing);
         ChildSpacing = Spacing;
@@ -100,7 +102,13 @@ public class AudioSettingsPanel : VerticalStack
             list.TextColor = Layout.Current.Theme.Text;
         }
 
-        var channels = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = ChannelsHeight, ChildrenEqualSize = true };
+        var channels = new HorizontalStack
+        {
+            HorizontalAlignment = EHorizontalAlignment.Stretch,
+            VerticalAlignment = EVerticalAlignment.Stretch,
+            DesiredHeight = ChannelsHeight,
+            ChildrenEqualSize = true,
+        };
         // Each fills its half of the row
         channels.Children.Add(new Frame(inputs)
         {
@@ -115,7 +123,7 @@ public class AudioSettingsPanel : VerticalStack
             Margin = new LayoutPadding(0, 0, Spacing, 0)
         });
 
-        Children.Add(Section(Row("Driver", driver), Row("Device", device, controlPanel), headers, channels));
+        Children.Add(GrowingSection(Row("Driver", driver), Row("Device", device, controlPanel), headers, channels));
 
         // The MIDI inputs: JACK's MIDI ports, or the system's for the other drivers.
         if (hasMidiInput)
@@ -126,9 +134,14 @@ public class AudioSettingsPanel : VerticalStack
 
             midiInputs.EmptyText = "No MIDI inputs";
 
-            var midiList = new Frame(midiInputs) { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = MidiHeight };
+            var midiList = new Frame(midiInputs)
+            {
+                HorizontalAlignment = EHorizontalAlignment.Stretch,
+                VerticalAlignment = EVerticalAlignment.Stretch,
+                DesiredHeight = MidiHeight,
+            };
 
-            Children.Add(Section(midiHeader, midiList));
+            Children.Add(GrowingSection(midiHeader, midiList));
         }
 
         // The format.
@@ -160,6 +173,17 @@ public class AudioSettingsPanel : VerticalStack
             stack.Children.Add(row);
 
         return new Section(stack);
+    }
+
+    // A section that takes a share of the panel's spare height, for its rows that stretch.
+    static Section GrowingSection(params UIElement[] rows)
+    {
+        var stack = new VerticalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, VerticalAlignment = EVerticalAlignment.Stretch, ChildSpacing = 4 };
+
+        foreach (UIElement row in rows)
+            stack.Children.Add(row);
+
+        return new Section(stack) { VerticalAlignment = EVerticalAlignment.Stretch };
     }
 
     // A label, then the content taking the rest of the row (but what's beside it).

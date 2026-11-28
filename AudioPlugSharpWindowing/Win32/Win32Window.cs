@@ -57,6 +57,7 @@ internal unsafe class Win32Window : NativeWindow
     nint attachedStyle;
     int attachedX, attachedY;
     nint detachedOwner;
+    int detachedMinWidth, detachedMinHeight;
     bool movedByUser;
 
     Win32Window(bool isChild)
@@ -306,7 +307,7 @@ internal unsafe class Win32Window : NativeWindow
 
     public override bool IsDetached => detached;
 
-    public override bool Detach(string title, int x, int y)
+    public override bool Detach(string title, int x, int y, int minWidth, int minHeight)
     {
         if (!isChild || detached || fullscreen)
             return detached;
@@ -327,10 +328,12 @@ internal unsafe class Win32Window : NativeWindow
         attachedStyle = GetWindowLongPtrW(hwnd, GWL_STYLE);
         attachedX = origin.X;
         attachedY = origin.Y;
+        detachedMinWidth = minWidth;
+        detachedMinHeight = minHeight;
 
-        // A title bar and close button, no sizing. As for fullscreen: SetParent first, then WS_CHILD goes; then the
-        // owner.
-        uint style = ((uint)attachedStyle & ~(WS_CHILD | WS_POPUP)) | WS_CAPTION | WS_SYSMENU;
+        // A title bar, close button and sizing border (no maximize). As for fullscreen: SetParent first, then WS_CHILD
+        // goes; then the owner.
+        uint style = ((uint)attachedStyle & ~(WS_CHILD | WS_POPUP)) | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME;
 
         SetParent(hwnd, 0);
         SetWindowLongPtrW(hwnd, GWL_STYLE, (nint)style);
@@ -461,6 +464,15 @@ internal unsafe class Win32Window : NativeWindow
         SetWindowPos(hwnd, 0, x, y, client.Right, client.Bottom, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
 
         SetForegroundWindow(GetAncestor(attachedParent, GA_ROOT));
+    }
+
+    // The user can't make a detached window smaller than its minimum client size.
+    void LimitDetachedSize(MINMAXINFO* info)
+    {
+        RECT frame = new() { Right = detachedMinWidth, Bottom = detachedMinHeight };
+        AdjustWindowRectExForDpi(&frame, (uint)GetWindowLongPtrW(hwnd, GWL_STYLE), 0, 0, GetDpiForWindow(hwnd));
+
+        info->MinTrackSize = new POINT { X = frame.Right - frame.Left, Y = frame.Bottom - frame.Top };
     }
 
     // The close button (or Alt+F4) on a detached window.
@@ -603,6 +615,11 @@ internal unsafe class Win32Window : NativeWindow
                         window.CloseDetached();
                         return 0;
                     }
+                    if (msg == WM_GETMINMAXINFO && window.detached) // SDL would hold the window at its size
+                    {
+                        window.LimitDetachedSize((MINMAXINFO*)lp);
+                        return 0;
+                    }
                     if (msg == WM_EXITSIZEMOVE && window.detached) // the user dragged it (SDL might not pass it on)
                         window.movedByUser = true;
                 }
@@ -656,6 +673,11 @@ internal unsafe class Win32Window : NativeWindow
             case WM_SIZE:
                 if (wp != SIZE_MINIMIZED) RaiseResized(LowWord(lp), HighWord(lp));
                 return false;
+
+            case WM_GETMINMAXINFO:
+                if (!detached) return false;
+                LimitDetachedSize((MINMAXINFO*)lp);
+                return true;
 
             case WM_DPICHANGED:
                 if (isChild && !detached) return false;
