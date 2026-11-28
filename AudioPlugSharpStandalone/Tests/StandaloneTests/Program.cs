@@ -101,8 +101,10 @@ static class Program
             Capture(editor, "open");
 
             // The strip's Audio button (at its right end) opens the settings panel below the strip, in the strip's
-            // window: the window grows downward (and widens to the panel's minimum) and the editor keeps its size. A
-            // click elsewhere on the strip does nothing; the button again closes the panel.
+            // window. Where windows detach (Windows), the strip's window moves out into a window of its own (at least
+            // the panel's minimum width) and the main window keeps only the editor; its close button puts it back.
+            // Otherwise the window grows downward (and widens to the panel's minimum) and the editor keeps its size,
+            // and the button again closes the panel. A click elsewhere on the strip does nothing.
             nint stripWindow = driver.Children(top).FirstOrDefault(c => c != editor);
 
             if (stripWindow != 0)
@@ -123,16 +125,27 @@ static class Program
                 Click(StripWidth() - Px(45), Px(15));
 
                 int openHeight = int.Parse(driver.Size(stripWindow).Split('x')[1]);
-                string openWindow = $"{Px(PanelMinWidth)}x{Px(EditorHeight) + openHeight}";
+                bool detached = driver.IsTopLevel(stripWindow);
 
-                // A screen too short for it (CI runners have 1024x768) keeps the window shorter: the panel's bottom is
-                // cut off, but the editor keeps its size.
-                string[] openSize = driver.Size(top).Split('x');
-                bool windowOpened = (int.Parse(openSize[0]) == Px(PanelMinWidth)) && (int.Parse(openSize[1]) > Px(EditorHeight + StripHeight * 4)) &&
-                    (int.Parse(openSize[1]) <= Px(EditorHeight) + openHeight);
+                if (detached)
+                {
+                    Check(driver.Size(top) == Expect(EditorWidth, EditorHeight) && driver.Size(editor) == Expect(EditorWidth, EditorHeight) &&
+                        StripWidth() == Px(PanelMinWidth) && openHeight > Px(StripHeight * 4),
+                        $"the Audio button opens the settings in a window of their own (window {driver.Size(top)}, editor {driver.Size(editor)}, settings {driver.Size(stripWindow)}, expected {Expect(EditorWidth, EditorHeight)} and {Px(PanelMinWidth)} wide)");
+                }
+                else
+                {
+                    string openWindow = $"{Px(PanelMinWidth)}x{Px(EditorHeight) + openHeight}";
 
-                Check(windowOpened && driver.Size(editor) == Expect(EditorWidth, EditorHeight) && openHeight > Px(StripHeight * 4),
-                    $"the Audio button opens the settings panel (window {driver.Size(top)}, editor {driver.Size(editor)}, strip {driver.Size(stripWindow)}, expected {openWindow})");
+                    // A screen too short for it (CI runners have 1024x768) keeps the window shorter: the panel's bottom
+                    // is cut off, but the editor keeps its size.
+                    string[] openSize = driver.Size(top).Split('x');
+                    bool windowOpened = (int.Parse(openSize[0]) == Px(PanelMinWidth)) && (int.Parse(openSize[1]) > Px(EditorHeight + StripHeight * 4)) &&
+                        (int.Parse(openSize[1]) <= Px(EditorHeight) + openHeight);
+
+                    Check(windowOpened && driver.Size(editor) == Expect(EditorWidth, EditorHeight) && openHeight > Px(StripHeight * 4),
+                        $"the Audio button opens the settings panel (window {driver.Size(top)}, editor {driver.Size(editor)}, strip {driver.Size(stripWindow)}, expected {openWindow})");
+                }
 
                 Capture(stripWindow, "settings");
 
@@ -157,35 +170,54 @@ static class Program
 
                 Click(Px(20), Px(15));
 
-                // Widening the window while the panel is open widens the editor by as much; narrowing it back restores it.
-                driver.SetClientSize(top, Px(PanelMinWidth) + Px(100), Px(EditorHeight) + openHeight);
-                Thread.Sleep(600);
+                if (detached)
+                {
+                    // Its close button (WM_CLOSE) puts it back below the editor.
+                    driver.Close(stripWindow);
+                    Thread.Sleep(600);
 
-                Check(driver.Size(editor) == Expect(EditorWidth + 100, EditorHeight),
-                    $"with the panel open, widening the window widens the editor (editor {driver.Size(editor)}, expected {Expect(EditorWidth + 100, EditorHeight)})");
-
-                driver.SetClientSize(top, Px(PanelMinWidth), Px(EditorHeight) + openHeight);
-                Thread.Sleep(600);
-
-                Check(driver.Size(editor) == Expect(EditorWidth, EditorHeight),
-                    $"and narrowing it back narrows the editor (editor {driver.Size(editor)}, expected {Expect(EditorWidth, EditorHeight)})");
-
-                // A window too short for the editor and the panel (as on a short screen) cuts off the panel, not the editor.
-                driver.SetClientSize(top, Px(PanelMinWidth), Px(EditorHeight) + (openHeight / 2));
-                Thread.Sleep(600);
-
-                Check(driver.Size(editor) == Expect(EditorWidth, EditorHeight),
-                    $"a window too short for the panel keeps the editor's size (editor {driver.Size(editor)}, expected {Expect(EditorWidth, EditorHeight)})");
-
-                driver.SetClientSize(top, Px(PanelMinWidth), Px(EditorHeight) + openHeight);
-                Thread.Sleep(600);
-
-                Click(StripWidth() - Px(45), Px(15));
-
-                Check(driver.Size(top) == ExpectWindow(EditorWidth, EditorHeight) && driver.Size(editor) == Expect(EditorWidth, EditorHeight),
-                    $"and another closes it (window {driver.Size(top)}, editor {driver.Size(editor)})");
+                    Check(driver.IsChildOf(stripWindow, top) && driver.Size(top) == ExpectWindow(EditorWidth, EditorHeight) &&
+                        driver.Size(editor) == Expect(EditorWidth, EditorHeight),
+                        $"its close button puts the strip back (window {driver.Size(top)}, editor {driver.Size(editor)})");
+                }
+                else
+                {
+                    CheckGrownPanel();
+                }
 
                 CheckStrip(EditorWidth, EditorHeight, "settings closed");
+
+                // The window grown downward for the panel: resizing it, and closing the panel with the Audio button.
+                void CheckGrownPanel()
+                {
+                    // Widening the window while the panel is open widens the editor by as much; narrowing it back restores it.
+                    driver.SetClientSize(top, Px(PanelMinWidth) + Px(100), Px(EditorHeight) + openHeight);
+                    Thread.Sleep(600);
+
+                    Check(driver.Size(editor) == Expect(EditorWidth + 100, EditorHeight),
+                        $"with the panel open, widening the window widens the editor (editor {driver.Size(editor)}, expected {Expect(EditorWidth + 100, EditorHeight)})");
+
+                    driver.SetClientSize(top, Px(PanelMinWidth), Px(EditorHeight) + openHeight);
+                    Thread.Sleep(600);
+
+                    Check(driver.Size(editor) == Expect(EditorWidth, EditorHeight),
+                        $"and narrowing it back narrows the editor (editor {driver.Size(editor)}, expected {Expect(EditorWidth, EditorHeight)})");
+
+                    // A window too short for the editor and the panel (as on a short screen) cuts off the panel, not the editor.
+                    driver.SetClientSize(top, Px(PanelMinWidth), Px(EditorHeight) + (openHeight / 2));
+                    Thread.Sleep(600);
+
+                    Check(driver.Size(editor) == Expect(EditorWidth, EditorHeight),
+                        $"a window too short for the panel keeps the editor's size (editor {driver.Size(editor)}, expected {Expect(EditorWidth, EditorHeight)})");
+
+                    driver.SetClientSize(top, Px(PanelMinWidth), Px(EditorHeight) + openHeight);
+                    Thread.Sleep(600);
+
+                    Click(StripWidth() - Px(45), Px(15));
+
+                    Check(driver.Size(top) == ExpectWindow(EditorWidth, EditorHeight) && driver.Size(editor) == Expect(EditorWidth, EditorHeight),
+                        $"and another closes it (window {driver.Size(top)}, editor {driver.Size(editor)})");
+                }
             }
 
             // A drag on the gain slider, from its handle (0 dB) to the left: one edit gesture, saved below.
