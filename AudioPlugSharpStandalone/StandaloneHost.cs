@@ -700,8 +700,12 @@ public class StandaloneHost : IStandaloneHost
     // The window's client area for the editor at its size (or the strip alone), and the strip. The settings panel needs
     // a minimum width: the window widens to it while the panel is open, and the editor keeps its size (the reverse of
     // ArrangeChildren).
+    // Not while the editor is fullscreen (out of the window, at the monitor's size): the window keeps its size for when
+    // the editor comes back.
     void SizeWindowToContent()
     {
+        if (EditorFullscreen) return;
+
         int width = editorOpen ? Pixels(editor!.EditorWidth) : Pixels(NoEditorWidth);
 
         if (PanelOpen && !stripDetached)
@@ -720,6 +724,12 @@ public class StandaloneHost : IStandaloneHost
     // The editor's size (pixels) when the settings panel opened.
     int editorWidthAtOpen;
     int editorHeightAtOpen;
+
+    // The editor's window is out of the main window, covering its monitor.
+    bool EditorFullscreen => editorOpen && editorWindow!.IsFullscreen;
+
+    // The settings window opened over the fullscreen editor, owned by it.
+    bool settingsOverFullscreen;
 
     // The panel opened or closed. With an editor, the strip and panel move out into a window of their own below the
     // editor, and the main window keeps only the editor; they come back when the panel closes. Where windows can't
@@ -743,7 +753,11 @@ public class StandaloneHost : IStandaloneHost
             int height = Pixels(strip!.TotalHeight);
             int x, y;
 
-            if (settings.SettingsWindow is WindowOffset moved)
+            // Over a fullscreen editor: owned by it (above it, and the focus back to it), and centered on it. Where the
+            // user moved it is from the main window, behind it, so not used.
+            bool overFullscreen = EditorFullscreen;
+
+            if (!overFullscreen && (settings.SettingsWindow is WindowOffset moved))
             {
                 // Where the user last moved it
                 x = (int)Math.Round(moved.X * scale);
@@ -758,13 +772,16 @@ public class StandaloneHost : IStandaloneHost
                 y = (editorWindow.ClientHeight - height) / 2;
             }
 
-            stripDetached = strip.Detach($"{plugin.PluginName}: Audio", x, y, width, height);
+            stripDetached = strip.Detach($"{plugin.PluginName}: Audio", x, y, width, height, overFullscreen ? editorWindow : null);
+
+            settingsOverFullscreen = overFullscreen && stripDetached;
         }
         else if (!PanelOpen && stripDetached)
         {
             RememberSettingsWindow();
 
             stripDetached = false;
+            settingsOverFullscreen = false;
 
             // Before it's back: attaching hides it if it isn't needed (WhenNeeded)
             strip!.SetShown(StripNeeded);
@@ -913,7 +930,8 @@ public class StandaloneHost : IStandaloneHost
     // Where the user moved the settings window, if they did: it opens there next time (saved with the audio settings).
     void RememberSettingsWindow()
     {
-        if ((strip == null) || !stripDetached || !strip.TryGetDetachedPosition(out int x, out int y))
+        // Over the fullscreen editor, it's placed from that, not the main window
+        if ((strip == null) || !stripDetached || settingsOverFullscreen || !strip.TryGetDetachedPosition(out int x, out int y))
             return;
 
         settings.SettingsWindow = new WindowOffset((int)Math.Round(x / scale), (int)Math.Round(y / scale));
@@ -1011,8 +1029,28 @@ public class StandaloneHost : IStandaloneHost
         if (!editorOpen) return;
         int cursor = Interlocked.Exchange(ref pendingCursorVisible, NoRequest);
         if (cursor != NoRequest) editorWindow!.SetCursorVisible(cursor != 0);
-        int fullscreen = Interlocked.Exchange(ref pendingFullscreen, NoRequest);
+        int fullscreen = Volatile.Read(ref pendingFullscreen);
+
+        // The settings window is owned by the main window or the fullscreen editor, whichever was in front: it closes
+        // first (at the strip's next tick), and the request waits for that.
+        if ((fullscreen != NoRequest) && ((fullscreen != 0) != editorWindow!.IsFullscreen) && stripDetached)
+        {
+            strip!.SetOpen(false);
+
+            return;
+        }
+
+        fullscreen = Interlocked.Exchange(ref pendingFullscreen, NoRequest);
+
         if (fullscreen != NoRequest && (fullscreen == 0 || editor!.CanResizeEditor))
-            IsEditorFullscreen = editorWindow!.SetFullscreen(fullscreen != 0);
+        {
+            bool wasFullscreen = editorWindow!.IsFullscreen;
+
+            IsEditorFullscreen = editorWindow.SetFullscreen(fullscreen != 0);
+
+            // Back in the window, which kept its size: the editor and strip laid out in it again (the strip may have
+            // come or gone, or been put back, meanwhile)
+            if (wasFullscreen && !IsEditorFullscreen) ArrangeChildren(window!.ClientWidth, window.ClientHeight);
+        }
     }
 }

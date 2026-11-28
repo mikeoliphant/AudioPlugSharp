@@ -101,7 +101,7 @@ internal unsafe class X11Window : NativeWindow
     // Detached: the parent to go back to and where it was (for the close button), and where it was placed on the root
     // (a move by the user changes that).
     bool detached;
-    nuint attachedParent;
+    nuint attachedParent, detachedOwner;
     int attachedX, attachedY;
     int placedX, placedY;
     int detachedMinWidth, detachedMinHeight;
@@ -295,7 +295,7 @@ internal unsafe class X11Window : NativeWindow
 
     public override bool IsDetached => detached;
 
-    public override bool Detach(string title, int x, int y, int minWidth, int minHeight)
+    public override bool Detach(string title, int x, int y, int minWidth, int minHeight, NativeWindow? owner = null)
     {
         if (!isChild || detached || fullscreen)
             return detached;
@@ -307,14 +307,15 @@ internal unsafe class X11Window : NativeWindow
             return false;
 
         attachedParent = parent;
+        detachedOwner = (owner is X11Window ownerWindow) ? ownerWindow.window : parent;
         attachedX = a.X;
         attachedY = a.Y;
         detachedMinWidth = minWidth;
         detachedMinHeight = minHeight;
 
-        // Its client area at (x, y) from the owner's, moved onto the work area with room for a frame like the owner's
+        // Its client area at (x, y) from the owner's, moved onto the work area with room for a frame like the parent's
         // (the right and bottom edges first, so the left and top edges stay on it)
-        RootPosition(parent, out int ownerX, out int ownerY);
+        RootPosition(detachedOwner, out int ownerX, out int ownerY);
         WorkArea(out int areaX, out int areaY, out int areaWidth, out int areaHeight);
 
         var frame = FrameInsetsOf(parent);
@@ -331,7 +332,7 @@ internal unsafe class X11Window : NativeWindow
         detached = true;
 
         SetSizeHints(a.Width, a.Height);
-        XSetTransientForHint(display, window, parent);
+        XSetTransientForHint(display, window, detachedOwner);
 
         nuint delete = wmDeleteWindow;
         XSetWMProtocols(display, window, &delete, 1); // the close button sends a message (CloseDetached)
@@ -375,10 +376,10 @@ internal unsafe class X11Window : NativeWindow
 
         detached = false;
 
-        // The top-level window passes focus on to its content
-        XWindowAttributes parentAttributes;
-        if ((XGetWindowAttributes(display, attachedParent, &parentAttributes) != 0) && (parentAttributes.MapState == IsViewable))
-            XSetInputFocus(display, attachedParent, RevertToParent, 0);
+        // The focus back to the owner (a top-level window passes it on to its content)
+        XWindowAttributes ownerAttributes;
+        if ((XGetWindowAttributes(display, detachedOwner, &ownerAttributes) != 0) && (ownerAttributes.MapState == IsViewable))
+            XSetInputFocus(display, detachedOwner, RevertToParent, 0);
 
         XFlush(display);
     }
@@ -405,7 +406,7 @@ internal unsafe class X11Window : NativeWindow
         if ((clientX == placedX) && (clientY == placedY))
             return false;
 
-        RootPosition(attachedParent, out int ownerX, out int ownerY);
+        RootPosition(detachedOwner, out int ownerX, out int ownerY);
 
         x = clientX - ownerX;
         y = clientY - ownerY;

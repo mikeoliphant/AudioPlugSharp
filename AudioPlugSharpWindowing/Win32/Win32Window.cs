@@ -318,13 +318,13 @@ internal unsafe class Win32Window : NativeWindow
 
     public override bool IsDetached => detached;
 
-    public override bool Detach(string title, int x, int y, int minWidth, int minHeight)
+    public override bool Detach(string title, int x, int y, int minWidth, int minHeight, NativeWindow? owner = null)
     {
         if (!isChild || detached || fullscreen)
             return detached;
 
         nint parent = GetAncestor(hwnd, 1 /* GA_PARENT */);
-        nint owner = GetAncestor(parent, GA_ROOT);
+        nint ownerHwnd = (owner is Win32Window ownerWindow) ? ownerWindow.hwnd : GetAncestor(parent, GA_ROOT);
 
         RECT client;
         GetClientRect(hwnd, &client);
@@ -348,16 +348,16 @@ internal unsafe class Win32Window : NativeWindow
 
         SetParent(hwnd, 0);
         SetWindowLongPtrW(hwnd, GWL_STYLE, (nint)style);
-        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner);
+        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, ownerHwnd);
 
         detached = true;
-        detachedOwner = owner;
+        detachedOwner = ownerHwnd;
         movedByUser = false;
 
         fixed (char* text = title) SetWindowTextW(hwnd, text);
 
         RECT frame = new() { Right = client.Right, Bottom = client.Bottom };
-        AdjustWindowRectExForDpi(&frame, style, 0, 0, GetDpiForWindow(owner));
+        AdjustWindowRectExForDpi(&frame, style, 0, 0, GetDpiForWindow(ownerHwnd));
 
         // Shown first where it is, at its size: its frame's invisible borders are known once it's shown.
         SetWindowPos(hwnd, HWND_TOP, placed.Left, placed.Top, frame.Right - frame.Left, frame.Bottom - frame.Top,
@@ -369,7 +369,7 @@ internal unsafe class Win32Window : NativeWindow
 
         POINT clientOrigin = default, ownerClientOrigin = default;
         ClientToScreen(hwnd, &clientOrigin);
-        ClientToScreen(owner, &ownerClientOrigin);
+        ClientToScreen(ownerHwnd, &ownerClientOrigin);
 
         // Its client area's top left at (x, y) from the owner's, then the frame as drawn onto the work area
         int dx = ownerClientOrigin.X + x - clientOrigin.X;
@@ -377,7 +377,7 @@ internal unsafe class Win32Window : NativeWindow
 
         RECT target = new() { Left = visible.Left + dx, Top = visible.Top + dy, Right = visible.Right + dx, Bottom = visible.Bottom + dy };
 
-        MoveOntoWorkArea(owner, ref target);
+        MoveOntoWorkArea(ownerHwnd, ref target);
 
         SetWindowPos(hwnd, HWND_TOP, window.Left + target.Left - visible.Left, window.Top + target.Top - visible.Top, 0, 0, SWP_NOSIZE);
 
@@ -474,7 +474,7 @@ internal unsafe class Win32Window : NativeWindow
 
         SetWindowPos(hwnd, 0, x, y, client.Right, client.Bottom, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
 
-        SetForegroundWindow(GetAncestor(attachedParent, GA_ROOT));
+        SetForegroundWindow(GetAncestor(detachedOwner, GA_ROOT));
     }
 
     // The user can't make a detached window smaller than its minimum client size.
