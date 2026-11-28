@@ -1,0 +1,75 @@
+<Project>
+
+  <!--
+    For applications built on AudioPlugSharpStandalone (StandaloneHost.ForPlugin), imported by the application's
+    project (AudioPlugSharpStandalone itself doesn't import it):
+
+      <Import Project="<AudioPlugSharp>/AudioPlugSharpStandalone/build/AppPublish.targets" />
+
+    A publish then puts only the executable in the publish folder, and everything else (the application's assemblies,
+    .deps.json, runtime config, the .NET runtime of a self-contained publish, content) in a subfolder:
+
+      <PublishDir>/<App>(.exe)
+      <PublishDir>/lib/...
+
+    The executable is an app host that runs lib/<App>.dll, so the application runs from lib as if published there
+    (Assembly.Location, AppContext.BaseDirectory and the .deps.json the plugin's load context resolves through).
+
+    Properties:
+      PublishAppSubfolder    the subfolder (default: lib)
+  -->
+  <PropertyGroup>
+    <PublishAppSubfolder Condition="'$(PublishAppSubfolder)' == ''">lib</PublishAppSubfolder>
+  </PropertyGroup>
+
+  <!-- The publish .deps.json is written straight to PublishDepsFilePath, not copied with the other files -->
+  <Target Name="_AppPublishDepsFile" BeforeTargets="PrepareForPublish" Condition="'$(PublishAppSubfolder)' != ''">
+    <Error Condition="'$(PublishSingleFile)' == 'true'"
+           Text="AppPublish.targets: PublishSingleFile isn't supported (the application needs its files on disk)." />
+    <Error Condition="'$(UseAppHost)' != 'true'"
+           Text="AppPublish.targets: needs an app host (UseAppHost)." />
+
+    <PropertyGroup>
+      <PublishDepsFilePath>$(PublishDir)$(PublishAppSubfolder)/$(ProjectDepsFileName)</PublishDepsFilePath>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Every published file goes into the subfolder, and the app host is replaced by one that runs it from there -->
+  <Target Name="_AppPublishSubfolder" AfterTargets="ComputeResolvedFilesToPublishList"
+          DependsOnTargets="_GetAppHostPaths;_GetAppHostCreationConfiguration"
+          Condition="'$(PublishAppSubfolder)' != ''">
+    <PropertyGroup>
+      <_AppPublishHost>$(IntermediateOutputPath)apppublish/$(AssemblyName)$(_NativeExecutableExtension)</_AppPublishHost>
+    </PropertyGroup>
+
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName($(_AppPublishHost)))" />
+
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(_AppPublishHost)"
+                   AppBinaryName="$(PublishAppSubfolder)/$(AssemblyName)$(TargetExt)"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="$(_UseWindowsGraphicalUserInterface)"
+                   Retries="$(CopyRetryCount)"
+                   RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)"
+                   EnableMacOSCodeSign="$(_EnableMacOSCodeSign)"
+                   DisableCetCompat="$(_DisableCetCompat)"
+                   DotNetSearchLocations="$(AppHostDotNetSearch)"
+                   AppRelativeDotNet="$(AppHostRelativeDotNet)" />
+
+    <ItemGroup>
+      <_AppPublishOriginalHost Include="@(ResolvedFileToPublish)"
+                               Condition="'%(RelativePath)' == '$(AssemblyName)$(_NativeExecutableExtension)'" />
+      <ResolvedFileToPublish Remove="@(_AppPublishOriginalHost)" />
+
+      <ResolvedFileToPublish>
+        <RelativePath>$(PublishAppSubfolder)/%(RelativePath)</RelativePath>
+      </ResolvedFileToPublish>
+
+      <ResolvedFileToPublish Include="$(_AppPublishHost)">
+        <RelativePath>$(AssemblyName)$(_NativeExecutableExtension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+</Project>
