@@ -93,7 +93,7 @@ class Program
 
 Also add `<TieredCompilation>false</TieredCompilation>` to the project's properties, as AudioPlugSharpStandalone does: it avoids dropouts at small buffer sizes.
 
-MIDI is not supported yet.
+For a plugin that takes MIDI (**HasMidiInput = true** in its constructor), choose the MIDI inputs in the **Audio** settings. MIDI output is not supported yet.
 
 # AudioPlugSharp Building Instructions
 

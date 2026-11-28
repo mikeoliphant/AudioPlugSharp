@@ -8,7 +8,7 @@ namespace AudioPlugSharpStandalone;
 /// <summary>
 /// The audio settings, shown above the status strip when it's opened (the strip stays below as the panel's status
 /// bar), laid out as SpiceForge's audio dialog, in outlined sections: the driver, the device and its control panel, and
-/// the input and output channels; the MIDI inputs; rate and buffer size; a test (a tone or the inputs looped back) with a level meter
+/// the input and output channels; the MIDI inputs (for a plugin that takes MIDI); rate and buffer size; a test (a tone or the inputs looped back) with a level meter
 /// per chosen channel; then Cancel/OK. OK and Test apply the settings (and save them).
 ///
 /// Device work (looking for devices, reading one, applying, the test, the control panel) runs off the UI thread, one
@@ -27,6 +27,7 @@ public class AudioSettingsPanel : VerticalStack
     readonly IAudioClient mainClient;
     readonly Action<AudioConfig> applied;
     readonly Action close;
+    readonly bool hasMidiInput;
 
     readonly DropDown<string> driver = new(), device = new();
     readonly DropDown<int?> rate = new(), buffer = new();
@@ -53,12 +54,14 @@ public class AudioSettingsPanel : VerticalStack
     /// <param name="mainClient">What runs on the device when the test doesn't: the plugin.</param>
     /// <param name="applied">A configuration is now in use (to save).</param>
     /// <param name="close">Closes the panel (Cancel, and OK once applied).</param>
-    public AudioSettingsPanel(AudioEngine engine, IAudioClient mainClient, Action<AudioConfig> applied, Action close)
+    /// <param name="hasMidiInput">Whether the plugin takes MIDI: without it, no MIDI inputs are shown or chosen.</param>
+    public AudioSettingsPanel(AudioEngine engine, IAudioClient mainClient, Action<AudioConfig> applied, Action close, bool hasMidiInput)
     {
         this.engine = engine;
         this.mainClient = mainClient;
         this.applied = applied;
         this.close = close;
+        this.hasMidiInput = hasMidiInput;
 
         HorizontalAlignment = EHorizontalAlignment.Stretch;
         BackgroundColor = Layout.Current.Theme.Background; // darker than the status strip above it
@@ -115,15 +118,18 @@ public class AudioSettingsPanel : VerticalStack
         Children.Add(Section(Row("Driver", driver), Row("Device", device, controlPanel), headers, channels));
 
         // The MIDI inputs: JACK's MIDI ports, or the system's for the other drivers.
-        TextBlock midiHeader = Text("MIDI inputs", Layout.Current.Theme.MutedText);
-        midiHeader.DesiredHeight = HeaderHeight;
-        midiHeader.Margin = new LayoutPadding(LabelIndent, 0, 0, 0);
+        if (hasMidiInput)
+        {
+            TextBlock midiHeader = Text("MIDI inputs", Layout.Current.Theme.MutedText);
+            midiHeader.DesiredHeight = HeaderHeight;
+            midiHeader.Margin = new LayoutPadding(LabelIndent, 0, 0, 0);
 
-        midiInputs.EmptyText = "No MIDI inputs";
+            midiInputs.EmptyText = "No MIDI inputs";
 
-        var midiList = new Frame(midiInputs) { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = MidiHeight };
+            var midiList = new Frame(midiInputs) { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = MidiHeight };
 
-        Children.Add(Section(midiHeader, midiList));
+            Children.Add(Section(midiHeader, midiList));
+        }
 
         // The format.
         Children.Add(Section(Row("Rate", rate), Row("Buffer", buffer)));
@@ -454,7 +460,7 @@ public class AudioSettingsPanel : VerticalStack
         Outputs = info != null && info.Outputs.Count > 0 ? outputs.Checked : null,
         SampleRate = rate.Value,
         BufferSize = buffer.Value,
-        MidiInputs = midiInputs.Checked.Count > 0 ? midiInputs.Checked : null,
+        MidiInputs = hasMidiInput && (midiInputs.Checked.Count > 0) ? midiInputs.Checked : null,
     };
 
     // Moves the engine to the settings shown, then (if it took) carries on with tookEffect, or else with failed.

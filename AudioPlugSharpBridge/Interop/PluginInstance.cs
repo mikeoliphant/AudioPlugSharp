@@ -103,7 +103,7 @@ internal sealed unsafe class PluginInstance : IPluginContract, IAbiErrorHandler,
     }
 
     public int GetMidiControllerParam(uint controller) =>
-        _processor.GetParameterByMidiController(controller) is { } p ? p.ParameterIndex : -1;
+        _processor.HasMidiInput && (_processor.GetParameterByMidiController(controller) is { } p) ? p.ParameterIndex : -1;
 
     private AudioPluginParameter Parameter(uint index)
     {

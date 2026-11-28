@@ -37,6 +37,12 @@ namespace AudioPlugSharp
         public EAudioBitsPerSample SampleFormatsSupported { get; protected set; }
         public IReadOnlyList<AudioPluginParameter> Parameters { get; private set; }
 
+        /// <summary>
+        /// Whether the plugin takes MIDI input (notes, poly pressure, mapped controllers). False by default: set it in
+        /// the constructor to get HandleNoteOn and the others called.
+        /// </summary>
+        public bool HasMidiInput { get; protected set; }
+
         List<AudioPluginParameter> parameterList = new List<AudioPluginParameter>();
         Dictionary<string, AudioPluginParameter> parameterDict = new Dictionary<string, AudioPluginParameter>();
         Dictionary<uint, AudioPluginParameter> parameterCCDict = new Dictionary<uint, AudioPluginParameter>();
@@ -94,8 +100,15 @@ namespace AudioPlugSharp
             return parameterDict[paramID];
         }
 
+        /// <summary>
+        /// Maps a MIDI controller to a parameter. The plugin must take MIDI input (HasMidiInput, set in the constructor):
+        /// otherwise the mapping would never be used, and this throws.
+        /// </summary>
         public void AddMidiControllerMapping(AudioPluginParameter parameter, uint ccNumber)
         {
+            if (!HasMidiInput)
+                throw new InvalidOperationException($"MIDI controller {ccNumber} can't be mapped to {parameter?.ID}: the plugin doesn't take MIDI input (set HasMidiInput = true in its constructor)");
+
             parameterCCDict[ccNumber] = parameter;
         }
 

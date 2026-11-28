@@ -16,6 +16,9 @@ namespace MidiExample
 
             // Unique 64bit ID for the plugin
             PluginID = 0x74466AE90F4F40CD;
+
+            // Notes come in through HandleNoteOn/HandleNoteOff
+            HasMidiInput = true;
         }
 
         DoubleAudioIOPort monoOutput;

@@ -11,6 +11,17 @@ public sealed class RecordingPlugin : AudioPluginBase
 {
     public List<string> Calls { get; } = new();
 
+    public RecordingPlugin()
+    {
+        HasMidiInput = true;
+    }
+
+    /// <summary>Whether it takes MIDI input (it does, unless a test says otherwise).</summary>
+    public bool TakesMidi
+    {
+        set => HasMidiInput = value;
+    }
+
     public override void Initialize()
     {
         base.Initialize();
@@ -148,6 +159,28 @@ public sealed unsafe class ManagedHostTests : IDisposable
     }
 
     [Fact]
+    public void MidiControllerMapping_ThrowsWithoutMidiInput()
+    {
+        _plugin.TakesMidi = false;
+
+        Assert.Throws<InvalidOperationException>(() => _plugin.AddMidiControllerMapping(_plugin.GetParameter("a"), 1));
+    }
+
+    [Fact]
+    public void MidiEvents_AreIgnoredWithoutMidiInput()
+    {
+        _plugin.TakesMidi = false;
+
+        var data = Block(128, Note(AudioEventType.NoteOn, 0, 60), Param(32, 0, 0.2),
+            new AudioEvent { Type = AudioEventType.ControlChange, SampleOffset = 40, Index = 7, Value = 127 },
+            Note(AudioEventType.PolyPressure, 50, 60), Note(AudioEventType.NoteOff, 100, 60));
+        _host.BeginBlock(&data);
+        _host.ProcessAllEvents();
+        Assert.Equal(["a=0.2@32"], _plugin.Calls); // parameter changes only
+        _host.EndBlock();
+    }
+
+    [Fact]
     public void EventsOnlyBlock_DeliversEverythingRegardlessOfOffset()
     {
         var data = Block(0, Param(40, 0, 0.6), Note(AudioEventType.NoteOn, 80, 61));
@@ -220,6 +253,11 @@ public sealed unsafe class ManagedHostTests : IDisposable
 
     private sealed class SilentPlugin : AudioPluginBase
     {
+        public SilentPlugin()
+        {
+            HasMidiInput = true;
+        }
+
         public override void Initialize()
         {
             base.Initialize();

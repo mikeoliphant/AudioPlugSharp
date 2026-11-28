@@ -158,6 +158,11 @@ internal sealed unsafe class ManagedHost : IAudioHost
         _dispatched[i] = true;
         ref readonly var e = ref _data->Events[i];
         int offset = (int)e.SampleOffset;
+
+        // MIDI only for a plugin that takes it
+        if ((e.Type != AudioEventType.ParamChange) && !_processor.HasMidiInput)
+            return;
+
         switch (e.Type)
         {
             case AudioEventType.NoteOn:

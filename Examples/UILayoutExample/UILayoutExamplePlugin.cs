@@ -37,6 +37,9 @@ namespace UILayoutExample
             // Unique 64bit ID for the plugin
             PluginID = 0x4A1D3C2B9E8F7061;
 
+            // For the MIDI volume mapping (Initialize)
+            HasMidiInput = true;
+
             SampleFormatsSupported = EAudioBitsPerSample.Bits32;
 
             EditorWidth = 320;

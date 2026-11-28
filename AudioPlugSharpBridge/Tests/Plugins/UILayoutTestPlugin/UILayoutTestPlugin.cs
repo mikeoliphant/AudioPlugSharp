@@ -51,6 +51,9 @@ namespace UILayoutTestPlugin
             // Unique 64bit ID for the plugin
             PluginID = 0x847DD79E40ABF22B;
 
+            // For the MIDI volume mapping (Initialize)
+            HasMidiInput = true;
+
             SampleFormatsSupported = EAudioBitsPerSample.Bits32;
 
             EditorWidth = 320;

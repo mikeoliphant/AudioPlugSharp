@@ -1,6 +1,6 @@
 # Migrating From 0.7 to 0.8
 
-Version 0.8 replaces the Windows-only C++/CLI VST3 bridge with CLAP and VST3 support on Windows and Linux. Your audio code (processing, ports, parameters, MIDI) mostly stays as it is. The changes are in project setup and in editor (user interface) code.
+Version 0.8 replaces the Windows-only C++/CLI VST3 bridge with CLAP and VST3 support on Windows and Linux. Your audio code (processing, ports, parameters, MIDI) mostly stays as it is. The changes are in project setup, in editor (user interface) code, and one line for plugins that use MIDI.
 
 ## Project Setup
 
@@ -40,6 +40,10 @@ Instead of creating and running your own editor window, derive from **AudioPlugi
 
 Knobs and sliders should now call the parameter's **BeginEdit()** and **EndEdit()** around a drag, so the DAW records the movement as one gesture. See [Parameters](Editors.md#parameters).
 
+## MIDI
+
+Plugins no longer get MIDI by default. If yours uses notes, poly pressure or **AddMidiControllerMapping**, set **HasMidiInput = true** in its constructor. Otherwise **HandleNoteOn** and the others aren't called, and **AddMidiControllerMapping** throws.
+
 ## Stand-Alone Applications
 
-**AudioPlugSharpHost** and **AudioPlugSharpJack** are replaced by **AudioPlugSharpStandalone**, which runs your plugin as an application on Windows and Linux, with ASIO, ALSA or JACK audio - either your plugin's DLL as it is, or an application of your own with a one-line program (`StandaloneHost.ForPlugin<MyPlugin>().Run()`). See [Creating a Stand-Alone Application](../README.md#creating-a-stand-alone-application). It has no MIDI yet: stay on 0.7 if you need it.
+**AudioPlugSharpHost** and **AudioPlugSharpJack** are replaced by **AudioPlugSharpStandalone**, which runs your plugin as an application on Windows and Linux, with ASIO, ALSA or JACK audio - either your plugin's DLL as it is, or an application of your own with a one-line program (`StandaloneHost.ForPlugin<MyPlugin>().Run()`). See [Creating a Stand-Alone Application](../README.md#creating-a-stand-alone-application). It has MIDI input, but no MIDI output yet.

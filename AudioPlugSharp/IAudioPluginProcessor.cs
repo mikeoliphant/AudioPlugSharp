@@ -11,6 +11,13 @@ namespace AudioPlugSharp
         EAudioBitsPerSample SampleFormatsSupported { get; }
         IReadOnlyList<AudioPluginParameter> Parameters { get; }
 
+        /// <summary>
+        /// Whether the plugin takes MIDI input: notes, poly pressure and controllers mapped to parameters
+        /// (AddMidiControllerMapping). Without it, hosts don't pass MIDI on, and the standalone host opens no MIDI
+        /// inputs.
+        /// </summary>
+        bool HasMidiInput { get; }
+
         void Initialize();
         void AddParameter(AudioPluginParameter parameter);
         AudioPluginParameter GetParameter(string paramID);

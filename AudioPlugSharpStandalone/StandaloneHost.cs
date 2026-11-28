@@ -109,8 +109,10 @@ public class StandaloneHost : IAudioHost
         LoadState();
         BitsPerSample = (processor.SampleFormatsSupported & EAudioBitsPerSample.Bits32) != 0 ? EAudioBitsPerSample.Bits32 : EAudioBitsPerSample.Bits64;
 
+        hasMidiInput = processor.HasMidiInput;
+
         settings = AudioSettings.Load(SaveFolder);
-        engine = new AudioEngine(StartupConfig(settings), AudioEngine.PlatformDrivers(plugin.PluginName), settings.For);
+        engine = new AudioEngine(StartupConfig(settings), AudioEngine.PlatformDrivers(plugin.PluginName), LastConfigFor);
         engine.Log += (level, message) => Logger.Log($"Audio: {message}");
         engine.StateChanged += () => audioStateChanged = true; // shown in the status strip, on the UI thread
         // The engine went back to no device after the device failed: that's the configuration from now on.
@@ -188,13 +190,22 @@ public class StandaloneHost : IAudioHost
         AudioConfig c = settings.Config;
         if (AudioDriver != null && !string.Equals(AudioDriver, c.Driver, StringComparison.OrdinalIgnoreCase))
             c = settings.For(AudioDriver) is AudioConfig last ? last with { Driver = AudioDriver } : new AudioConfig { Driver = AudioDriver };
-        return c with
+        return WithoutUnusedMidi(c with
         {
             Device = AudioDevice ?? c.Device,
             SampleRate = AudioSampleRate ?? c.SampleRate,
             BufferSize = AudioBufferSize ?? c.BufferSize,
-        };
+        });
     }
+
+    // Whether the plugin takes MIDI input (IAudioPluginProcessor.HasMidiInput), read once it's initialized.
+    bool hasMidiInput;
+
+    // The configuration last used with a driver, for the engine to go back to.
+    AudioConfig? LastConfigFor(string driver) => settings.For(driver) is AudioConfig c ? WithoutUnusedMidi(c) : null;
+
+    // No MIDI inputs opened for a plugin that doesn't take MIDI (a WinMM input can be open in only one program).
+    AudioConfig WithoutUnusedMidi(AudioConfig config) => hasMidiInput ? config : config with { MidiInputs = null };
 
     // ---- state --------------------------------------------------------------------------------------------------
 
@@ -311,7 +322,7 @@ public class StandaloneHost : IAudioHost
         CurrentAudioBufferSize = (uint)frames;
         blockEventsDispatched = false;
 
-        midiCount = Math.Min(buffers.Midi.Length, MaxMidiEvents);
+        midiCount = hasMidiInput ? Math.Min(buffers.Midi.Length, MaxMidiEvents) : 0;
         buffers.Midi[..midiCount].CopyTo(midi);
         midiNext = 0;
         eventCursor = 0;
@@ -563,7 +574,7 @@ public class StandaloneHost : IAudioHost
         try
         {
             strip = new StatusStrip(window, Pixels(height), window.ClientWidth, Pixels(stripHeight), scale,
-                s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false)));
+                s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false), hasMidiInput));
 
             strip.Clicked += () =>
             {
