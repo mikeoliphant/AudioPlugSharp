@@ -40,7 +40,7 @@
     <ProjectReference Include="..\AudioPlugSharp\AudioPlugSharp.csproj" />
     <!-- The audio controls (LevelMeter, AudioTextures). Plugins load their own copy in their own context. -->
     <ProjectReference Include="..\AudioPlugSharpUILayout\AudioPlugSharpUILayout.csproj" />
-    <ProjectReference Include="..\AudioPlugSharpWindowing\AudioPlugSharpWindowing.csproj" />
+    <ProjectReference Include="$(UILayoutDir)UILayout.Windowing\UILayout.Windowing.csproj" />
     <ProjectReference Include="$(UILayoutDir)UILayout.MonoGame.Embedded\UILayout.MonoGame.Embedded.csproj" />
   </ItemGroup>
 

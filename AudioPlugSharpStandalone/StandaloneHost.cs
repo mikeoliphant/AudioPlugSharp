@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using AudioIOSharp;
 using AudioPlugSharp;
-using AudioPlugSharpWindowing;
+using UILayout.Windowing;
 
 namespace AudioPlugSharpStandalone;
 

@@ -15,13 +15,13 @@ unsafe class WindowsDriver : WindowDriver
         SetProcessDpiAwarenessContext(-4);
     }
 
-    protected override nint FindTopLevel(string title) => FindWindowW("AudioPlugSharpWindowing.TopLevel", title);
+    protected override nint FindTopLevel(string title) => FindWindowW("UILayout.Windowing.TopLevel", title);
 
     public override nint[] Children(nint window)
     {
         var children = new List<nint>();
-        for (nint child = FindWindowExW(window, 0, "AudioPlugSharpWindowing.Child", null); child != 0;
-             child = FindWindowExW(window, child, "AudioPlugSharpWindowing.Child", null))
+        for (nint child = FindWindowExW(window, 0, "UILayout.Windowing.Child", null); child != 0;
+             child = FindWindowExW(window, child, "UILayout.Windowing.Child", null))
             children.Add(child);
         return children.ToArray();
     }

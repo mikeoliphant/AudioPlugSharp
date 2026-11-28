@@ -1,7 +1,7 @@
 using AudioIOSharp;
 using AudioPlugSharp;
 using AudioPlugSharpUILayout;
-using AudioPlugSharpWindowing;
+using UILayout.Windowing;
 using Microsoft.Xna.Framework;
 using UILayout;
 
