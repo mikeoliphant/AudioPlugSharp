@@ -15,8 +15,9 @@ namespace AudioPlugSharpWindowing;
 /// - A click takes keyboard focus. Keys are translated to Windows virtual-key codes; text comes from the keysym
 ///   (Latin-1 and Unicode keysyms; no input method yet).
 /// - The cursor is hidden with a blank cursor. A child window goes fullscreen as an override-redirect window on the
-///   root covering the screen (no window manager round trips), and back into its parent; on several monitors the
-///   screen spans them all (per-monitor geometry needs XRandR). A top-level window asks the window manager.
+///   root covering the monitor it's mostly on (no window manager round trips), and back into its parent. Monitors come
+///   from XRandR (libXrandr, loaded if it's there); without it, the whole screen, which spans every monitor. A top-level
+///   window asks the window manager.
 /// - Detaching moves a child window to the root as a window of its own, transient for its former top-level window,
 ///   with its client area where it's asked to be (StaticGravity); it's withdrawn (ICCCM) before it goes back.
 /// - The display scale is 1: X11 has no standard one (Xft.dpi, GDK_SCALE, ... are toolkit conventions).
@@ -452,6 +453,39 @@ internal unsafe class X11Window : NativeWindow
         return ((int)extents[0], (int)extents[2], (int)extents[1], (int)extents[3]);
     }
 
+    // The monitor a window is mostly on (XRandR), or the whole screen: the nearest monitor when it's on none.
+    static void MonitorOf(nuint w, int width, int height, out int x, out int y, out int monitorWidth, out int monitorHeight)
+    {
+        (x, y, monitorWidth, monitorHeight) = (0, 0, XDisplayWidth(display, screen), XDisplayHeight(display, screen));
+
+        var monitors = GetMonitors(display, root);
+        if (monitors.Length == 0) return;
+
+        RootPosition(w, out int left, out int top);
+
+        long best = long.MinValue;
+        foreach (var m in monitors)
+        {
+            long overlapWidth = Math.Min(left + width, m.X + m.Width) - Math.Max(left, m.X);
+            long overlapHeight = Math.Min(top + height, m.Y + m.Height) - Math.Max(top, m.Y);
+            long overlap = (overlapWidth > 0) && (overlapHeight > 0) ? overlapWidth * overlapHeight : 0;
+
+            // No overlap: closer is better (a negative score, so any overlap wins)
+            if (overlap == 0)
+            {
+                long dx = Math.Max(Math.Max(m.X - (left + width), left - (m.X + m.Width)), 0);
+                long dy = Math.Max(Math.Max(m.Y - (top + height), top - (m.Y + m.Height)), 0);
+                overlap = -(dx * dx + dy * dy) - 1;
+            }
+
+            if (overlap > best)
+            {
+                best = overlap;
+                (x, y, monitorWidth, monitorHeight) = m;
+            }
+        }
+    }
+
     // The window manager's work area (_NET_WORKAREA, the first desktop's), or the screen.
     static void WorkArea(out int x, out int y, out int width, out int height)
     {
@@ -506,12 +540,16 @@ internal unsafe class X11Window : NativeWindow
             windowedParent = parent;
             windowedWidth = a.Width;
             windowedHeight = a.Height;
+
+            // While it's still where it was
+            MonitorOf(window, a.Width, a.Height, out int x, out int y, out int width, out int height);
+
             // override_redirect can only change while unmapped.
             XUnmapWindow(display, window);
             change.OverrideRedirect = 1;
             XChangeWindowAttributes(display, window, CWOverrideRedirect, &change);
-            XReparentWindow(display, window, root, 0, 0);
-            XMoveResizeWindow(display, window, 0, 0, (uint)XDisplayWidth(display, screen), (uint)XDisplayHeight(display, screen));
+            XReparentWindow(display, window, root, x, y);
+            XMoveResizeWindow(display, window, x, y, (uint)width, (uint)height);
             XMapRaised(display, window);
             XSync(display, 0);
             this.fullscreen = true;

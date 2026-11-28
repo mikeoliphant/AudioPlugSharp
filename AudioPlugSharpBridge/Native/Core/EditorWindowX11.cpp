@@ -8,18 +8,21 @@
 // - A click takes keyboard focus. Keys are translated to Windows virtual-key codes; text comes from the keysym
 //   (Latin-1 and Unicode keysyms; no input method yet).
 // - Window services: the cursor is hidden with a blank cursor. Fullscreen moves the window to the root as an
-//   override-redirect window covering the screen (no window manager round trips to wait for), with keyboard focus
-//   set on it, and back into the parent. The screen is X's whole screen: on several monitors it spans them all
-//   (per-monitor geometry needs XRandR; not yet).
+//   override-redirect window covering the monitor it's mostly on (no window manager round trips to wait for), with
+//   keyboard focus set on it, and back into the parent. Monitors come from XRandR (libXrandr, loaded if it's there,
+//   not linked); without it, X's whole screen, which spans every monitor.
 #include "aps/EditorWindow.h"
 #include "aps/NativeLog.h"
 
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#include <dlfcn.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <limits>
 
 namespace aps {
 namespace {
@@ -95,6 +98,70 @@ int modifiers(unsigned state) {
     if (state & Mod1Mask) m |= 4;
     if (state & Mod4Mask) m |= 8;
     return m;
+}
+
+// XRRMonitorInfo (RandR 1.5), declared here: libXrandr is loaded if it's there, not linked
+struct MonitorInfo {
+    Atom name;
+    Bool primary, automatic;
+    int outputs;
+    int x, y, width, height;
+    int widthMm, heightMm;
+    void* outputList;
+};
+
+struct Rect {
+    int x, y, width, height;
+};
+
+// The monitor a rectangle on the root is mostly on (XRandR), the nearest when it's on none, or the whole screen.
+Rect monitorOf(Display* display, ::Window root, Screen* screen, const Rect& r) {
+    using GetMonitors = MonitorInfo* (*)(Display*, ::Window, Bool, int*);
+    using FreeMonitors = void (*)(MonitorInfo*);
+    struct Xrandr {
+        GetMonitors get = nullptr;
+        FreeMonitors free = nullptr;
+    };
+    static const Xrandr xrandr = [] {
+        Xrandr x;
+        if (void* library = dlopen("libXrandr.so.2", RTLD_NOW | RTLD_LOCAL)) {
+            x.get = reinterpret_cast<GetMonitors>(dlsym(library, "XRRGetMonitors"));
+            x.free = reinterpret_cast<FreeMonitors>(dlsym(library, "XRRFreeMonitors"));
+            if (!x.get || !x.free) x.get = nullptr;
+        }
+        return x;
+    }();
+
+    Rect best{0, 0, WidthOfScreen(screen), HeightOfScreen(screen)};
+    if (!xrandr.get) return best;
+
+    int count = 0;
+    MonitorInfo* monitors = xrandr.get(display, root, True, &count);
+    if (!monitors) return best;
+
+    long long bestScore = std::numeric_limits<long long>::min();
+    for (int i = 0; i < count; i++) {
+        const MonitorInfo& m = monitors[i];
+        const long long overlapWidth = std::min(r.x + r.width, m.x + m.width) - std::max(r.x, m.x);
+        const long long overlapHeight = std::min(r.y + r.height, m.y + m.height) - std::max(r.y, m.y);
+        long long score = (overlapWidth > 0 && overlapHeight > 0) ? overlapWidth * overlapHeight : 0;
+
+        // No overlap: closer is better (a negative score, so any overlap wins)
+        if (score == 0) {
+            const long long dx = std::max({m.x - (r.x + r.width), r.x - (m.x + m.width), 0});
+            const long long dy = std::max({m.y - (r.y + r.height), r.y - (m.y + m.height), 0});
+            score = -(dx * dx + dy * dy) - 1;
+        }
+
+        if (score > bestScore) {
+            bestScore = score;
+            best = {m.x, m.y, m.width, m.height};
+        }
+    }
+
+    xrandr.free(monitors);
+
+    return best;
 }
 
 class EditorWindowX11 final : public EditorWindow {
@@ -205,14 +272,22 @@ public:
             parent_ = parent;
             windowedWidth_ = uint32_t(attributes.width);
             windowedHeight_ = uint32_t(attributes.height);
-            const uint32_t width = uint32_t(WidthOfScreen(attributes.screen));
-            const uint32_t height = uint32_t(HeightOfScreen(attributes.screen));
+
+            // The monitor it's on, while it's still where it was
+            int rootX = 0, rootY = 0;
+            ::Window child = 0;
+            if (!XTranslateCoordinates(display_, window_, root, 0, 0, &rootX, &rootY, &child)) rootX = rootY = 0;
+            const Rect monitor = monitorOf(display_, root, attributes.screen,
+                                           {rootX, rootY, attributes.width, attributes.height});
+            const uint32_t width = uint32_t(monitor.width);
+            const uint32_t height = uint32_t(monitor.height);
+
             // override_redirect can only change while unmapped.
             XUnmapWindow(display_, window_);
             change.override_redirect = True;
             XChangeWindowAttributes(display_, window_, CWOverrideRedirect, &change);
-            XReparentWindow(display_, window_, root, 0, 0);
-            XMoveResizeWindow(display_, window_, 0, 0, width, height);
+            XReparentWindow(display_, window_, root, monitor.x, monitor.y);
+            XMoveResizeWindow(display_, window_, monitor.x, monitor.y, width, height);
             XMapRaised(display_, window_);
             XSync(display_, False);
             fullscreen_ = true;

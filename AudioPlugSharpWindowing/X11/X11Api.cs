@@ -172,6 +172,52 @@ internal static unsafe class X11Api
     [DllImport(X11)] public static extern nuint XLookupKeysym(XEvent* keyEvent, int index);
     [DllImport(X11)] public static extern int XLookupString(XEvent* keyEvent, byte* buffer, int bytes, nuint* keysym, void* status);
 
+    /// <summary>XRRMonitorInfo (RandR 1.5): a monitor's rectangle on the root.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 56)]
+    public struct XRRMonitorInfo
+    {
+        [FieldOffset(20)] public int X;
+        [FieldOffset(24)] public int Y;
+        [FieldOffset(28)] public int Width;
+        [FieldOffset(32)] public int Height;
+    }
+
+    // libXrandr, loaded when first asked for: without it there's only the whole screen
+    static bool xrandrLoaded;
+    static delegate* unmanaged<nint, nuint, int, int*, XRRMonitorInfo*> xrrGetMonitors;
+    static delegate* unmanaged<XRRMonitorInfo*, void> xrrFreeMonitors;
+
+    /// <summary>The active monitors' rectangles on the root, or none (no libXrandr, or no RandR 1.5 on the server).</summary>
+    public static (int X, int Y, int Width, int Height)[] GetMonitors(nint display, nuint root)
+    {
+        if (!xrandrLoaded)
+        {
+            xrandrLoaded = true;
+
+            if (NativeLibrary.TryLoad("libXrandr.so.2", out nint library) &&
+                NativeLibrary.TryGetExport(library, "XRRGetMonitors", out nint get) &&
+                NativeLibrary.TryGetExport(library, "XRRFreeMonitors", out nint free))
+            {
+                xrrGetMonitors = (delegate* unmanaged<nint, nuint, int, int*, XRRMonitorInfo*>)get;
+                xrrFreeMonitors = (delegate* unmanaged<XRRMonitorInfo*, void>)free;
+            }
+        }
+
+        if (xrrGetMonitors == null) return [];
+
+        int count;
+        XRRMonitorInfo* monitors = xrrGetMonitors(display, root, 1, &count);
+        if (monitors == null) return [];
+
+        var rectangles = new (int, int, int, int)[Math.Max(count, 0)];
+        for (int i = 0; i < rectangles.Length; i++)
+            rectangles[i] = (monitors[i].X, monitors[i].Y, monitors[i].Width, monitors[i].Height);
+
+        xrrFreeMonitors(monitors);
+
+        return rectangles;
+    }
+
     [DllImport(LibC, SetLastError = true)] public static extern int poll(PollFd* fds, nuint count, int timeout);
     [DllImport(LibC, SetLastError = true)] public static extern int pipe(int* fds);
     [DllImport(LibC, SetLastError = true)] public static extern nint read(int fd, void* buffer, nuint count);
