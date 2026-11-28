@@ -14,7 +14,7 @@ namespace AudioPlugSharpWindowing;
 /// - KeepControl puts a second subclass on top of SDL's, which answers WM_SETCURSOR itself (cursor hiding) and would
 ///   close a fullscreen window on Alt+F4 (it goes back instead).
 /// - Fullscreen moves the same HWND (and so an OpenGL context on it) into a borderless popup covering its monitor,
-///   and back.
+///   and back. Detaching moves it into a captioned window owned by its former top-level window, and back.
 /// </summary>
 internal unsafe class Win32Window : NativeWindow
 {
@@ -49,6 +49,15 @@ internal unsafe class Win32Window : NativeWindow
     int windowedWidth, windowedHeight;
     nint windowedStyle;
     RECT windowedRect;
+
+    // Detached: the parent and style to go back to, and where it was (for the close button); the owner, and whether the
+    // user moved the window.
+    bool detached;
+    nint attachedParent;
+    nint attachedStyle;
+    int attachedX, attachedY;
+    nint detachedOwner;
+    bool movedByUser;
 
     Win32Window(bool isChild)
     {
@@ -166,7 +175,7 @@ internal unsafe class Win32Window : NativeWindow
             windowedHeight = height;
             return;
         }
-        if (isChild)
+        if (isChild && !detached)
         {
             SetWindowPos(hwnd, 0, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
             return;
@@ -293,6 +302,172 @@ internal unsafe class Win32Window : NativeWindow
             }
         }
         return this.fullscreen;
+    }
+
+    public override bool IsDetached => detached;
+
+    public override bool Detach(string title, int x, int y)
+    {
+        if (!isChild || detached || fullscreen)
+            return detached;
+
+        nint parent = GetAncestor(hwnd, 1 /* GA_PARENT */);
+        nint owner = GetAncestor(parent, GA_ROOT);
+
+        RECT client;
+        GetClientRect(hwnd, &client);
+
+        RECT placed;
+        GetWindowRect(hwnd, &placed);
+
+        POINT origin = new() { X = placed.Left, Y = placed.Top };
+        ScreenToClient(parent, &origin);
+
+        attachedParent = parent;
+        attachedStyle = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        attachedX = origin.X;
+        attachedY = origin.Y;
+
+        // A title bar and close button, no sizing. As for fullscreen: SetParent first, then WS_CHILD goes; then the
+        // owner.
+        uint style = ((uint)attachedStyle & ~(WS_CHILD | WS_POPUP)) | WS_CAPTION | WS_SYSMENU;
+
+        SetParent(hwnd, 0);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, (nint)style);
+        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner);
+
+        detached = true;
+        detachedOwner = owner;
+        movedByUser = false;
+
+        fixed (char* text = title) SetWindowTextW(hwnd, text);
+
+        RECT frame = new() { Right = client.Right, Bottom = client.Bottom };
+        AdjustWindowRectExForDpi(&frame, style, 0, 0, GetDpiForWindow(owner));
+
+        // Shown first where it is, at its size: its frame's invisible borders are known once it's shown.
+        SetWindowPos(hwnd, HWND_TOP, placed.Left, placed.Top, frame.Right - frame.Left, frame.Bottom - frame.Top,
+            SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOACTIVATE);
+
+        RECT window, visible;
+        GetWindowRect(hwnd, &window);
+        VisibleFrame(hwnd, out visible);
+
+        POINT clientOrigin = default, ownerClientOrigin = default;
+        ClientToScreen(hwnd, &clientOrigin);
+        ClientToScreen(owner, &ownerClientOrigin);
+
+        // Its client area's top left at (x, y) from the owner's, then the frame as drawn onto the work area
+        int dx = ownerClientOrigin.X + x - clientOrigin.X;
+        int dy = ownerClientOrigin.Y + y - clientOrigin.Y;
+
+        RECT target = new() { Left = visible.Left + dx, Top = visible.Top + dy, Right = visible.Right + dx, Bottom = visible.Bottom + dy };
+
+        MoveOntoWorkArea(owner, ref target);
+
+        SetWindowPos(hwnd, HWND_TOP, window.Left + target.Left - visible.Left, window.Top + target.Top - visible.Top, 0, 0, SWP_NOSIZE);
+
+        SetForegroundWindow(hwnd);
+
+        return true;
+    }
+
+    public override (int Left, int Top, int Right, int Bottom) FrameInsets
+    {
+        get
+        {
+            if (isChild && !detached)
+                return (0, 0, 0, 0);
+
+            VisibleFrame(hwnd, out RECT visible);
+
+            RECT client;
+            GetClientRect(hwnd, &client);
+
+            POINT origin = default;
+            ClientToScreen(hwnd, &origin);
+
+            return (origin.X - visible.Left, origin.Y - visible.Top, visible.Right - (origin.X + client.Right),
+                visible.Bottom - (origin.Y + client.Bottom));
+        }
+    }
+
+    public override bool TryGetDetachedPosition(out int x, out int y)
+    {
+        x = y = 0;
+
+        if (!detached || !movedByUser)
+            return false;
+
+        POINT clientOrigin = default, ownerClientOrigin = default;
+        ClientToScreen(hwnd, &clientOrigin);
+        ClientToScreen(detachedOwner, &ownerClientOrigin);
+
+        x = clientOrigin.X - ownerClientOrigin.X;
+        y = clientOrigin.Y - ownerClientOrigin.Y;
+
+        return true;
+    }
+
+    // The frame as drawn (DWM), without the invisible resize borders; the window's rectangle without DWM.
+    static void VisibleFrame(nint window, out RECT frame)
+    {
+        RECT bounds;
+
+        if (DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &bounds, (uint)sizeof(RECT)) != 0)
+            GetWindowRect(window, &bounds);
+
+        frame = bounds;
+    }
+
+    // Moves the frame onto the work area of the window's monitor, where it fits: the right and bottom edges first, so
+    // the left and top edges stay on it.
+    static void MoveOntoWorkArea(nint window, ref RECT frame)
+    {
+        MONITORINFO monitor = new() { Size = (uint)sizeof(MONITORINFO) };
+
+        if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor) == 0)
+            return;
+
+        RECT work = monitor.Work;
+
+        int dx = Math.Min(0, work.Right - frame.Right);
+        int dy = Math.Min(0, work.Bottom - frame.Bottom);
+
+        dx = Math.Max(dx, work.Left - frame.Left);
+        dy = Math.Max(dy, work.Top - frame.Top);
+
+        frame.Left += dx;
+        frame.Right += dx;
+        frame.Top += dy;
+        frame.Bottom += dy;
+    }
+
+    public override void Attach(int x, int y)
+    {
+        if (!detached)
+            return;
+
+        RECT client;
+        GetClientRect(hwnd, &client);
+
+        // The reverse of Detach: no owner, WS_CHILD back, then SetParent.
+        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, attachedStyle);
+        SetParent(hwnd, attachedParent);
+
+        detached = false;
+
+        SetWindowPos(hwnd, 0, x, y, client.Right, client.Bottom, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
+
+        SetForegroundWindow(GetAncestor(attachedParent, GA_ROOT));
+    }
+
+    // The close button (or Alt+F4) on a detached window.
+    void CloseDetached()
+    {
+        if (RaiseCloseRequested())
+            Attach(attachedX, attachedY);
     }
 
     public override void KeepControl()
@@ -423,6 +598,13 @@ internal unsafe class Win32Window : NativeWindow
                         window.SetFullscreen(false);
                         return 0;
                     }
+                    if (msg == WM_CLOSE && window.detached) // SDL would take it
+                    {
+                        window.CloseDetached();
+                        return 0;
+                    }
+                    if (msg == WM_EXITSIZEMOVE && window.detached) // the user dragged it (SDL might not pass it on)
+                        window.movedByUser = true;
                 }
                 inner = GetPropW(hwnd, innerName);
             }
@@ -476,7 +658,7 @@ internal unsafe class Win32Window : NativeWindow
                 return false;
 
             case WM_DPICHANGED:
-                if (isChild) return false;
+                if (isChild && !detached) return false;
                 // Windows suggests a frame for the new DPI that keeps the window's place.
                 RECT* suggested = (RECT*)lp;
                 SetWindowPos(hwnd, 0, suggested->Left, suggested->Top, suggested->Right - suggested->Left,
@@ -494,6 +676,7 @@ internal unsafe class Win32Window : NativeWindow
                 return false;
             case WM_EXITSIZEMOVE:
                 KillTimer(hwnd, ModalLoopTimerId);
+                if (detached) movedByUser = true;
                 return false;
             case WM_TIMER:
                 if (wp != (nint)ModalLoopTimerId) return false;
@@ -503,6 +686,8 @@ internal unsafe class Win32Window : NativeWindow
             case WM_CLOSE:
                 if (fullscreen)
                     SetFullscreen(false);
+                else if (detached)
+                    CloseDetached();
                 else if (RaiseCloseRequested())
                     DestroyWindow(hwnd);
                 return true;

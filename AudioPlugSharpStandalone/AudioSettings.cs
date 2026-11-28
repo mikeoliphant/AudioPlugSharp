@@ -4,6 +4,9 @@ using AudioPlugSharp;
 
 namespace AudioPlugSharpStandalone;
 
+/// <summary>A window's place relative to another's top left, in logical units.</summary>
+internal record WindowOffset(int X, int Y);
+
 /// <summary>
 /// The standalone host's audio settings, kept next to the plugin's state (<c>AudioSettings.json</c> in the save
 /// folder): the configuration in use, and the last one used with each driver, so choosing a driver again brings back
@@ -17,6 +20,10 @@ internal class AudioSettings
     public AudioConfig Config { get; set; } = new();
 
     public Dictionary<string, AudioConfig> ByDriver { get; set; } = new();
+
+    /// <summary>Where the user last moved the settings window: its client area's top left from the main window's
+    /// (logical units), or null for the default place.</summary>
+    public WindowOffset? SettingsWindow { get; set; }
 
     /// <summary>The configuration last used with a driver, or null.</summary>
     public AudioConfig? For(string driver) =>

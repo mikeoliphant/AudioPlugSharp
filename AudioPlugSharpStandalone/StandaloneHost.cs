@@ -567,7 +567,7 @@ public class StandaloneHost : IAudioHost
 
             strip.Clicked += () =>
             {
-                if (editorOpen) editorWindow!.Focus(); // keys stay the editor's
+                if (editorOpen && !stripDetached) editorWindow!.Focus(); // keys stay the editor's
             };
 
             strip.OpenChanged += PanelOpenChanged;
@@ -631,7 +631,17 @@ public class StandaloneHost : IAudioHost
 
     uint Units(int pixels) => (uint)Math.Max(1, Math.Round(pixels / scale));
 
-    int StripPixels => strip != null ? Pixels(strip.TotalHeight) : 0;
+    // The strip's height in the main window: none while it's out of it.
+    int StripPixels => (strip != null) && !stripDetached ? Pixels(strip.TotalHeight) : 0;
+
+    // The strip is out of the main window (in a window of its own), or about to be.
+    bool stripDetached;
+
+    // The strip below the editor in the main window, unless it's out of it.
+    void PlaceStrip(int y, int width)
+    {
+        if (!stripDetached) strip?.SetBounds(y, width, StripPixels);
+    }
 
     // [UI thread] The settings panel moved the engine to a configuration: it's the one to start with next time.
     void AudioConfigApplied(AudioConfig config)
@@ -642,9 +652,9 @@ public class StandaloneHost : IAudioHost
 
     bool PanelOpen => strip?.IsOpen == true;
 
-    // The user can resize the window for an editor that can take another size, and while the settings panel is open,
-    // whatever the editor (a fixed one keeps its size: ArrangeChildren).
-    bool WindowResizable => PanelOpen || (editorOpen && editor!.CanResizeEditor);
+    // The user can resize the window for an editor that can take another size, and while the settings panel is open in
+    // it, whatever the editor (a fixed one keeps its size: ArrangeChildren).
+    bool WindowResizable => (PanelOpen && !stripDetached) || (editorOpen && editor!.CanResizeEditor);
 
     // The window's client area for the editor at its size (or the strip alone), and the strip. The settings panel needs
     // a minimum width: the window widens to it while the panel is open, and the editor keeps its size (the reverse of
@@ -653,7 +663,7 @@ public class StandaloneHost : IAudioHost
     {
         int width = editorOpen ? Pixels(editor!.EditorWidth) : Pixels(NoEditorWidth);
 
-        if (PanelOpen)
+        if (PanelOpen && !stripDetached)
         {
             int panelWidth = Pixels(AudioSettingsPanel.MinWidth);
 
@@ -670,14 +680,52 @@ public class StandaloneHost : IAudioHost
     int editorWidthAtOpen;
     int editorHeightAtOpen;
 
-    // The panel opened or closed: the window grows downward for it (and widens to its minimum), and back. The user can
-    // resize it while the panel is open.
+    // The panel opened or closed. With an editor, the strip and panel move out into a window of their own below the
+    // editor, and the main window keeps only the editor; they come back when the panel closes. Where windows can't
+    // detach (and without an editor), the window grows downward for the panel (and widens to its minimum), and back,
+    // and the user can resize it while the panel is open.
     void PanelOpenChanged()
     {
         if (PanelOpen && editorWindow != null)
         {
             editorWidthAtOpen = editorWindow.ClientWidth;
             editorHeightAtOpen = editorWindow.ClientHeight;
+
+            int width = Math.Max(Pixels(AudioSettingsPanel.MinWidth), window!.ClientWidth);
+
+            // The main window down to the editor first: the strip's window is placed from it.
+            stripDetached = true;
+
+            SizeWindowToContent();
+
+            int height = Pixels(strip!.TotalHeight);
+            int x, y;
+
+            if (settings.SettingsWindow is WindowOffset moved)
+            {
+                // Where the user last moved it
+                x = (int)Math.Round(moved.X * scale);
+                y = (int)Math.Round(moved.Y * scale);
+            }
+            else
+            {
+                // Its frame's left edge at the window's middle, and centered vertically on it. Both frames are alike
+                // (this window's insets are the settings window's too), so the client areas' heights give the frames'.
+                var frame = window.FrameInsets;
+
+                x = (window.ClientWidth + frame.Left + frame.Right) / 2;
+                y = (window.ClientHeight - height) / 2;
+            }
+
+            stripDetached = strip.Detach($"{plugin.PluginName}: Audio", x, y, width, height);
+        }
+        else if (!PanelOpen && stripDetached)
+        {
+            RememberSettingsWindow();
+
+            stripDetached = false;
+
+            strip!.Attach(editorWindow!.ClientHeight, window!.ClientWidth, Pixels(strip.TotalHeight));
         }
 
         window!.SetResizable(WindowResizable);
@@ -699,7 +747,7 @@ public class StandaloneHost : IAudioHost
     {
         if (!editorOpen)
         {
-            strip?.SetBounds(0, width, StripPixels);
+            PlaceStrip(0, width);
 
             return;
         }
@@ -709,7 +757,7 @@ public class StandaloneHost : IAudioHost
             int fixedHeight = Pixels(editor.EditorHeight);
 
             editorWindow!.SetClientSize(Pixels(editor.EditorWidth), fixedHeight);
-            strip?.SetBounds(fixedHeight, width, StripPixels);
+            PlaceStrip(fixedHeight, width);
 
             return;
         }
@@ -717,7 +765,7 @@ public class StandaloneHost : IAudioHost
         int editorHeight = Math.Max(1, height - StripPixels);
         int editorWidth = width;
 
-        if (PanelOpen)
+        if (PanelOpen && !stripDetached)
         {
             int extra = width - Math.Max(Pixels(AudioSettingsPanel.MinWidth), editorWidthAtOpen);
 
@@ -727,7 +775,7 @@ public class StandaloneHost : IAudioHost
         }
 
         editorWindow?.SetClientSize(editorWidth, editorHeight);
-        strip?.SetBounds(editorWindow != null ? editorHeight : 0, width, StripPixels);
+        PlaceStrip(editorWindow != null ? editorHeight : 0, width);
     }
 
     void Idle(double secondsElapsed)
@@ -796,10 +844,22 @@ public class StandaloneHost : IAudioHost
         IsEditorFullscreen = false;
     }
 
+    // Where the user moved the settings window, if they did: it opens there next time (saved with the audio settings).
+    void RememberSettingsWindow()
+    {
+        if ((strip == null) || !stripDetached || !strip.TryGetDetachedPosition(out int x, out int y))
+            return;
+
+        settings.SettingsWindow = new WindowOffset((int)Math.Round(x / scale), (int)Math.Round(y / scale));
+    }
+
     void CloseStrip()
     {
+        RememberSettingsWindow();
+
         strip?.Dispose();
         strip = null;
+        stripDetached = false;
     }
 
     // ---- status strip (UI thread) -------------------------------------------------------------------------------

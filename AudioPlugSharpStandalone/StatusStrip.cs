@@ -39,6 +39,7 @@ public class StatusStrip : IDisposable
     readonly UIElement? divider;
     IReadOnlyList<StatusItem> items = [];
     readonly int panelHeight;
+    readonly float rowMarginForButton;
     bool disposed, open;
     bool? pendingOpen;
 
@@ -103,7 +104,8 @@ public class StatusStrip : IDisposable
 
                 // The row ends where the button begins, so the items fit in the room beside it.
                 audioButton.GetSize(out float buttonWidth, out _);
-                row.Margin = new LayoutPadding(0, 0, buttonWidth + Spacing, 0);
+                rowMarginForButton = buttonWidth + Spacing;
+                row.Margin = new LayoutPadding(0, 0, rowMarginForButton, 0);
 
                 divider = new UIElement
                 {
@@ -136,6 +138,20 @@ public class StatusStrip : IDisposable
         window.KeepControl(); // after SDL wrapped the window
         window.Resized += host.Resize;
         window.Input += OnInput;
+
+        // Detached, its window's close button closes the panel (which puts it back), and it can move to another
+        // monitor on its own.
+        window.CloseRequested += () =>
+        {
+            SetOpen(false);
+
+            return false;
+        };
+
+        window.ScaleChanged += newScale =>
+        {
+            if (window.IsDetached) SetScale(newScale);
+        };
     }
 
     /// <summary>The strip was clicked.</summary>
@@ -159,11 +175,59 @@ public class StatusStrip : IDisposable
         if (panel != null) pendingOpen = value;
     }
 
-    /// <summary>Moves and resizes the strip in its parent (pixels).</summary>
+    /// <summary>Moves and resizes the strip in its parent (pixels). Ignored while detached.</summary>
     public void SetBounds(int y, int width, int height)
     {
+        if (window.IsDetached) return;
+
         window.SetPosition(0, y);
         window.SetClientSize(Math.Max(width, 1), Math.Max(height, 1));
+    }
+
+    /// <summary>Whether the strip's window is out of the main window, in one of its own (<see cref="Detach"/>).</summary>
+    public bool IsDetached => window.IsDetached;
+
+    /// <summary>Moves the strip's window out of the main window into one of its own, titled <paramref name="title"/>,
+    /// its client area <paramref name="width"/> x <paramref name="height"/> pixels with its top left at (x, y) pixels
+    /// from the main window's client area's (moved onto the screen if it doesn't fit there). Returns false where windows can't
+    /// detach.</summary>
+    public bool Detach(string title, int x, int y, int width, int height)
+    {
+        // Sized first, so the window is placed on the screen at its full size
+        window.SetClientSize(Math.Max(width, 1), Math.Max(height, 1));
+
+        if (!window.Detach(title, x, y))
+            return false;
+
+        // The window's close button, Cancel and OK close the panel: the items take the button's room.
+        ShowAudioButton(false);
+
+        return true;
+    }
+
+    /// <summary>Where the detached window is (pixels from the main window, as for <see cref="Detach"/>), if the user
+    /// moved it.</summary>
+    public bool TryGetDetachedPosition(out int x, out int y) => window.TryGetDetachedPosition(out x, out y);
+
+    /// <summary>Puts the strip's window back into the main window, as <see cref="SetBounds"/> places it.</summary>
+    public void Attach(int y, int width, int height)
+    {
+        window.Attach(0, y);
+
+        ShowAudioButton(true);
+
+        SetBounds(y, width, height);
+    }
+
+    // The Audio button, and the items' room beside it.
+    void ShowAudioButton(bool show)
+    {
+        if (audioButton == null) return;
+
+        audioButton.Visible = show;
+        row.Margin = new LayoutPadding(0, 0, show ? rowMarginForButton : 0, 0);
+
+        layout.UpdateLayout();
     }
 
     /// <summary>The window moved to a monitor with another display scale.</summary>

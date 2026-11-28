@@ -17,7 +17,7 @@ internal static unsafe class Win32Api
 
     public const uint WS_OVERLAPPEDWINDOW = 0x00CF0000, WS_THICKFRAME = 0x00040000, WS_MAXIMIZEBOX = 0x00010000,
         WS_CHILD = 0x40000000, WS_POPUP = 0x80000000, WS_VISIBLE = 0x10000000, WS_CLIPCHILDREN = 0x02000000,
-        WS_CLIPSIBLINGS = 0x04000000;
+        WS_CLIPSIBLINGS = 0x04000000, WS_CAPTION = 0x00C00000, WS_SYSMENU = 0x00080000;
 
     public const uint CS_VREDRAW = 0x0001, CS_HREDRAW = 0x0002, CS_DBLCLKS = 0x0008, CS_OWNDC = 0x0020;
 
@@ -25,7 +25,7 @@ internal static unsafe class Win32Api
         SWP_FRAMECHANGED = 0x0020, SWP_SHOWWINDOW = 0x0040;
 
     public const int SW_HIDE = 0, SW_SHOW = 5, SW_SHOWNA = 8, SW_RESTORE = 9;
-    public const int GWL_STYLE = -16, GWLP_WNDPROC = -4;
+    public const int GWL_STYLE = -16, GWLP_WNDPROC = -4, GWLP_HWNDPARENT = -8;
     public const int CW_USEDEFAULT = unchecked((int)0x80000000);
     public const int SIZE_MINIMIZED = 1;
     public const int HTCLIENT = 1;
@@ -95,6 +95,11 @@ internal static unsafe class Win32Api
 
     private const string User32 = "user32.dll";
 
+    // The frame as drawn, without the invisible resize borders.
+    public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(nint hwnd, uint attribute, void* value, uint size);
+
     [DllImport(User32, SetLastError = true)] public static extern ushort RegisterClassExW(WNDCLASSEXW* wc);
     [DllImport(User32, SetLastError = true)]
     public static extern nint CreateWindowExW(uint exStyle, char* className, char* windowName, uint style, int x, int y,
@@ -126,7 +131,7 @@ internal static unsafe class Win32Api
     [DllImport(User32)] public static extern nint GetCapture();
     [DllImport(User32)] public static extern int TrackMouseEvent(TRACKMOUSEEVENT* tme);
     [DllImport(User32)] public static extern int ScreenToClient(nint hwnd, POINT* point);
-    [DllImport(User32)] public static extern int GetCursorPos(POINT* point);
+    [DllImport(User32)] public static extern int ClientToScreen(nint hwnd, POINT* point);    [DllImport(User32)] public static extern int GetCursorPos(POINT* point);
     [DllImport(User32)] public static extern nint WindowFromPoint(POINT point);
     [DllImport(User32)] public static extern nint SetCursor(nint cursor);
     [DllImport(User32)] public static extern nint LoadCursorW(nint instance, nint name);

@@ -265,6 +265,25 @@ internal unsafe class X11Window : NativeWindow
 
     public override bool IsFullscreen => fullscreen;
 
+    // Not yet on X11: the host keeps the panel in the window.
+    public override bool Detach(string title, int x, int y) => false;
+
+    // Not yet: the window manager's frame (_NET_FRAME_EXTENTS).
+    public override (int Left, int Top, int Right, int Bottom) FrameInsets => (0, 0, 0, 0);
+
+    public override bool TryGetDetachedPosition(out int x, out int y)
+    {
+        x = y = 0;
+
+        return false;
+    }
+
+    public override void Attach(int x, int y)
+    {
+    }
+
+    public override bool IsDetached => false;
+
     public override bool SetFullscreen(bool fullscreen)
     {
         if (fullscreen == this.fullscreen) return fullscreen;
