@@ -23,8 +23,11 @@ namespace AudioPlugSharpStandalone;
 /// in the save folder too, with the last one used with each driver; <see cref="AudioDriver"/>,
 /// <see cref="AudioDevice"/>, <see cref="AudioSampleRate"/> and <see cref="AudioBufferSize"/> change it for a run (and
 /// from then on).
+///
+/// The status strip below the editor shows the audio device and opens the audio settings. An app that opens them from
+/// its own UI hides it (<see cref="StatusStripMode"/>) and calls <see cref="IStandaloneHost.ShowAudioSettings"/>.
 /// </summary>
-public class StandaloneHost : IAudioHost
+public class StandaloneHost : IStandaloneHost
 {
     readonly IAudioPlugin plugin;
     readonly IAudioPluginProcessor processor;
@@ -89,6 +92,11 @@ public class StandaloneHost : IAudioHost
 
     /// <summary>The buffer size to use instead of the saved one. Set before <see cref="Run"/>.</summary>
     public int? AudioBufferSize { get; set; }
+
+    /// <summary>When the status strip shows: <see cref="StatusStripMode.Always"/> (the default), or
+    /// <see cref="StatusStripMode.WhenNeeded"/> for an app that opens the audio settings itself
+    /// (<see cref="ShowAudioSettings"/>). Set before <see cref="Run"/>.</summary>
+    public StatusStripMode StatusStripMode { get; set; } = StatusStripMode.Always;
 
     /// <summary>The audio engine, while <see cref="Run"/> runs.</summary>
     public AudioEngine? Engine => engine;
@@ -604,6 +612,9 @@ public class StandaloneHost : IAudioHost
             editorWindow.Resized += EditorWindowResized;
         }
 
+        // Hidden from the start (WhenNeeded), before the window shows
+        UpdateStripShown();
+
         window.Resized += ArrangeChildren;
         window.ScaleChanged += ScaleChanged;
         window.CloseRequested += () =>
@@ -642,8 +653,27 @@ public class StandaloneHost : IAudioHost
 
     uint Units(int pixels) => (uint)Math.Max(1, Math.Round(pixels / scale));
 
-    // The strip's height in the main window: none while it's out of it.
-    int StripPixels => (strip != null) && !stripDetached ? Pixels(strip.TotalHeight) : 0;
+    // The strip's height in the main window: none while it's out of it, or hidden.
+    int StripPixels => (strip != null) && !stripDetached && strip.IsShown ? Pixels(strip.TotalHeight) : 0;
+
+    // The configured audio device isn't the one running (StatusStrip.HasDeviceWarning).
+    bool deviceWarning;
+
+    // Whether the strip shows in the main window: always, or for an app that hides it (WhenNeeded), while it has a
+    // device warning, while the settings are open in it (they couldn't detach), and without an editor (the strip is the
+    // window).
+    bool StripNeeded => (StatusStripMode == StatusStripMode.Always) || (editorWindow == null) || deviceWarning ||
+        (PanelOpen && !stripDetached);
+
+    // Shows or hides the strip as it's needed, and sizes the window to match.
+    void UpdateStripShown()
+    {
+        if ((strip == null) || (strip.IsShown == StripNeeded)) return;
+
+        strip.SetShown(StripNeeded);
+
+        if (!stripDetached) SizeWindowToContent();
+    }
 
     // The strip is out of the main window (in a window of its own), or about to be.
     bool stripDetached;
@@ -702,7 +732,8 @@ public class StandaloneHost : IAudioHost
             editorWidthAtOpen = editorWindow.ClientWidth;
             editorHeightAtOpen = editorWindow.ClientHeight;
 
-            int width = Math.Max(Pixels(AudioSettingsPanel.MinWidth), window!.ClientWidth);
+            // The panel's own width, whatever the main window's (the user can make it bigger)
+            int width = Pixels(AudioSettingsPanel.MinWidth);
 
             // The main window down to the editor first: the strip's window is placed from it.
             stripDetached = true;
@@ -720,12 +751,10 @@ public class StandaloneHost : IAudioHost
             }
             else
             {
-                // Its frame's left edge at the window's middle, and centered vertically on it. Both frames are alike
-                // (this window's insets are the settings window's too), so the client areas' heights give the frames'.
-                // The window is the editor's size now (on X11 it may not have taken it yet).
-                var frame = window.FrameInsets;
-
-                x = (editorWindow.ClientWidth + frame.Left + frame.Right) / 2;
+                // Centered on the window. Both frames are alike (this window's insets are the settings window's too),
+                // so centering the client areas centers the frames. The window is the editor's size now (on X11 it may
+                // not have taken it yet).
+                x = (editorWindow.ClientWidth - width) / 2;
                 y = (editorWindow.ClientHeight - height) / 2;
             }
 
@@ -737,8 +766,14 @@ public class StandaloneHost : IAudioHost
 
             stripDetached = false;
 
-            strip!.Attach(editorWindow!.ClientHeight, window!.ClientWidth, Pixels(strip.TotalHeight));
+            // Before it's back: attaching hides it if it isn't needed (WhenNeeded)
+            strip!.SetShown(StripNeeded);
+
+            strip.Attach(editorWindow!.ClientHeight, window!.ClientWidth, Pixels(strip.TotalHeight));
         }
+
+        // Shown for the panel where it couldn't detach
+        strip?.SetShown(StripNeeded);
 
         window!.SetResizable(WindowResizable);
 
@@ -800,7 +835,26 @@ public class StandaloneHost : IAudioHost
             editor!.EditorIdle(secondsElapsed);
         }
 
+        if (audioSettingsRequested)
+        {
+            audioSettingsRequested = false;
+
+            if (strip != null) strip.SetOpen(true);
+            else Logger.Log("No audio settings: the status strip couldn't be created");
+        }
+
         UpdateStatus(secondsElapsed);
+    }
+
+    // ---- IStandaloneHost (any thread) ---------------------------------------------------------------------------
+
+    volatile bool audioSettingsRequested;
+
+    /// <summary>Opens the audio settings, as the strip's Audio button does (see
+    /// <see cref="IStandaloneHost.ShowAudioSettings"/>). Can be called from any thread; they open at the next idle.</summary>
+    public void ShowAudioSettings()
+    {
+        audioSettingsRequested = true;
     }
 
     bool EditorInput(in WindowInputEvent e)
@@ -895,6 +949,11 @@ public class StandaloneHost : IAudioHost
             audioStateChanged = false;
             audioState = engine.State;
             changed = true;
+
+            // A device warning shows the strip even when it's hidden (WhenNeeded)
+            deviceWarning = StatusStrip.HasDeviceWarning(audioState);
+
+            UpdateStripShown();
         }
 
         sinceStatus += secondsElapsed;

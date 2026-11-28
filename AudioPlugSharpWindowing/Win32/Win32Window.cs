@@ -114,6 +114,15 @@ internal unsafe class Win32Window : NativeWindow
         nint instance = GetModuleHandleW(null);
         nint arrow = LoadCursorW(0, IDC_ARROW);
 
+        // The application's own icon (the exe's first, as the taskbar shows), in the title bars of its window and of
+        // detached ones. Without one, Windows' default.
+        nint icon = 0, smallIcon = 0;
+
+        fixed (char* path = Environment.ProcessPath)
+        {
+            if (path != null) ExtractIconExW(path, 0, &icon, &smallIcon, 1);
+        }
+
         fixed (char* top = TopLevelClass, child = ChildClass)
         {
             WNDCLASSEXW wc = new()
@@ -123,6 +132,8 @@ internal unsafe class Win32Window : NativeWindow
                 WndProc = &WndProc,
                 Instance = instance,
                 Cursor = arrow,
+                Icon = icon,
+                IconSmall = smallIcon,
                 Background = GetStockObject(BLACK_BRUSH),
                 ClassName = top,
             };

@@ -40,7 +40,7 @@ public class StatusStrip : IDisposable
     IReadOnlyList<StatusItem> items = [];
     readonly int panelHeight;
     readonly float rowMarginForButton;
-    bool disposed, open;
+    bool disposed, open, shown = true;
     bool? pendingOpen;
 
     /// <summary>Creates the strip's window in <paramref name="parent"/>'s client area (pixels). With a panel (made
@@ -177,6 +177,23 @@ public class StatusStrip : IDisposable
         if (panel != null) pendingOpen = value;
     }
 
+    /// <summary>Whether the strip shows in the main window. Hidden, it isn't drawn. A detached strip always shows (in its
+    /// own window), and takes this back as it's attached.</summary>
+    public bool IsShown => shown;
+
+    /// <summary>Shows or hides the strip in the main window (see <see cref="IsShown"/>).</summary>
+    public void SetShown(bool value)
+    {
+        if (value == shown) return;
+
+        shown = value;
+
+        if (window.IsDetached) return;
+
+        if (shown) window.Show();
+        else window.Hide();
+    }
+
     /// <summary>Moves and resizes the strip in its parent (pixels). Ignored while detached.</summary>
     public void SetBounds(int y, int width, int height)
     {
@@ -218,6 +235,9 @@ public class StatusStrip : IDisposable
     public void Attach(int y, int width, int height)
     {
         window.Attach(0, y);
+
+        // Attaching shows the window (X11)
+        if (!shown) window.Hide();
 
         ShowAudioButton(true);
 
@@ -287,7 +307,7 @@ public class StatusStrip : IDisposable
         // Open or not: device work started while it was open finishes.
         panel?.Tick(secondsElapsed);
 
-        host.Tick((float)secondsElapsed);
+        if (shown || window.IsDetached) host.Tick((float)secondsElapsed);
     }
 
     // The mouse is the layout's (the Audio button, the panel).
@@ -337,6 +357,11 @@ public class StatusStrip : IDisposable
         host.Dispose();
         window.Dispose();
     }
+
+    /// <summary>Whether the configured device isn't the one running: it was unavailable, or it stopped, and the engine
+    /// went to the internal clock (the warning <see cref="Describe"/> puts first).</summary>
+    public static bool HasDeviceWarning(AudioState state) =>
+        state.Fallback || ((state.Driver == ClockDriver.Name) && (state.Error != null));
 
     /// <summary>
     /// The audio engine's state as status items, most important first: a warning when the configured device isn't the

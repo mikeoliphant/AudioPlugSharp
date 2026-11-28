@@ -138,6 +138,7 @@ internal static unsafe class Win32Api
     [DllImport(User32)] public static extern nint WindowFromPoint(POINT point);
     [DllImport(User32)] public static extern nint SetCursor(nint cursor);
     [DllImport(User32)] public static extern nint LoadCursorW(nint instance, nint name);
+    [DllImport("shell32.dll")] public static extern uint ExtractIconExW(char* file, int index, nint* large, nint* small, uint count);
     [DllImport(User32)] public static extern short GetKeyState(int virtualKey);
     [DllImport(User32)] public static extern uint MapVirtualKeyW(uint code, uint mapType);
     [DllImport(User32)] public static extern int SetPropW(nint hwnd, char* name, nint data);
