@@ -81,7 +81,6 @@ namespace AudioPlugSharp
         int numChannels;
         EAudioBitsPerSample bitsPerSample;
         uint currentBufferSize = 0;
-        bool doCopy;
 
         protected IntPtr hostAudioBufferPtrs = IntPtr.Zero;
         protected IntPtr backingAudioBufferPtrs = IntPtr.Zero;
@@ -193,7 +192,8 @@ namespace AudioPlugSharp
         }
     }
 
-    public abstract class AudioIOPort<T> : AudioIOPort
+    // unmanaged: the buffers are native memory, addressed by pointers to T (float, double)
+    public abstract class AudioIOPort<T> : AudioIOPort where T : unmanaged
     {
         public AudioIOPort(string name, EAudioChannelConfiguration channelConfiguration)
             : base(name, channelConfiguration)
