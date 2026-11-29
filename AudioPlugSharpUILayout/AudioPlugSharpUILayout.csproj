@@ -22,15 +22,33 @@
 		<PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
 	</ItemGroup>
 
-	<!-- The audio controls' own textures (AudioTextures): sheets and their manifest, rendered in the build from
-	     AudioPlugSharpUILayout.Images (the SVGs in SrcTextures) and embedded as AudioPlugSharpUILayout.Textures.* -->
+	<!--
+		The audio controls' own textures (AudioTextures): sheets and their manifest, rendered in the build from the SVGs
+		in SrcTextures and embedded as AudioPlugSharpUILayout.Textures.*. Names get the "Audio." prefix, so they don't
+		clash with a plugin's own images.
+	-->
 	<PropertyGroup>
 		<ImageSheetName>AudioSheet</ImageSheetName>
 		<ImageSheetResourcePrefix>AudioPlugSharpUILayout.Textures.</ImageSheetResourcePrefix>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<ImageSetProject Include="..\AudioPlugSharpUILayout.Images\AudioPlugSharpUILayout.Images.csproj" />
+		<!-- Nine-patches: corners are (size / 2) - 1 pixels, with a straight pixel between each corner's curve and the
+		     2-pixel middle (see UILayout's NinePatchWrapper) -->
+		<ImageSource Include="SrcTextures\MeterBackground.svg" NamePrefix="Audio." ForceWhite="true" NinePatch="true" />
+		<ImageSource Include="SrcTextures\MeterBar.svg" NamePrefix="Audio." ForceWhite="true" NinePatch="true" />
+
+		<!-- Knobs: shadow, body, highlight, ring and pointer the same size, layered and centered (the pointer rotated
+		     about its center) -->
+		<ImageSource Include="SrcTextures\KnobShadow.svg" NamePrefix="Audio." ForceWhite="true" />
+		<ImageSource Include="SrcTextures\KnobBody.svg" NamePrefix="Audio." ForceWhite="true" />
+		<ImageSource Include="SrcTextures\KnobHighlight.svg" NamePrefix="Audio." ForceWhite="true" />
+		<ImageSource Include="SrcTextures\KnobRing.svg" NamePrefix="Audio." ForceWhite="true" />
+		<ImageSource Include="SrcTextures\KnobPointer.svg" NamePrefix="Audio." ForceWhite="true" />
+
+		<!-- Switches: lamps shaded in gray, so the shading is kept (the lamp color tints it) -->
+		<ImageSource Include="SrcTextures\SwitchOn.svg" NamePrefix="Audio." Size="32" />
+		<ImageSource Include="SrcTextures\SwitchOff.svg" NamePrefix="Audio." Size="32" />
 	</ItemGroup>
 
 	<Import Project="$(UILayoutDir)ImageSheetProcessor\ImageSheets.targets" />

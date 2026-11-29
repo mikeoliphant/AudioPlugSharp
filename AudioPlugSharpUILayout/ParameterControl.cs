@@ -54,7 +54,7 @@ public class ParameterControl : VerticalStack
         return new ParameterControl(parameter, new LampSwitch())
         {
             ShowValuePopup = false,
-            MinControlHeight = Layout.Current.GetImage(AudioTextures.KnobBody).LogicalHeight
+            MinControlHeightImage = Layout.Current.GetImage(AudioTextures.KnobBody)
         };
     }
 
@@ -70,7 +70,7 @@ public class ParameterControl : VerticalStack
         return new ParameterControl(parameter, new ChoiceDropDown(parameter.ValueNames))
         {
             ShowValuePopup = false,
-            MinControlHeight = Layout.Current.GetImage(AudioTextures.KnobBody).LogicalHeight
+            MinControlHeightImage = Layout.Current.GetImage(AudioTextures.KnobBody)
         };
     }
 
@@ -202,6 +202,22 @@ public class ParameterControl : VerticalStack
     }
 
     /// <summary>
+    /// The least height of the control's space as an image's (a knob's, for switches and drop-downs), read as it's
+    /// laid out: it follows a change of scale. Null (the default): none.
+    /// </summary>
+    public UIImage MinControlHeightImage
+    {
+        get { return area.MinHeightImage; }
+
+        set
+        {
+            area.MinHeightImage = value;
+
+            UpdateContentLayout();
+        }
+    }
+
+    /// <summary>
     /// Follows the parameter's edit value (host automation), shows hover, and fades the value popup. Call each
     /// frame. Doesn't allocate, unless the parameter formats its values only as strings.
     /// </summary>
@@ -231,7 +247,7 @@ public class ParameterControl : VerticalStack
         area.UpdateContentLayout();
     }
 
-    // A Dock sized by its control alone (the popup over it doesn't count), at least MinHeight high
+    // A Dock sized by its control alone (the popup over it doesn't count), at least MinHeight and MinHeightImage high
     class ControlArea : Dock
     {
         UIElement control;
@@ -242,12 +258,16 @@ public class ParameterControl : VerticalStack
         }
 
         public float MinHeight { get; set; }
+        public UIImage MinHeightImage { get; set; }
 
         protected override void GetContentSize(out float width, out float height)
         {
             control.GetSize(out width, out height);
 
             height = Math.Max(height, MinHeight);
+
+            if (MinHeightImage != null)
+                height = Math.Max(height, MinHeightImage.LogicalHeight);
         }
     }
 }

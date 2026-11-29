@@ -5,11 +5,27 @@
 	-->
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
+		<UILayoutDir Condition="'$(UILayoutDir)' == ''">$(MSBuildThisFileDirectory)..\..\Dependencies\UILayout\</UILayoutDir>
 	</PropertyGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\AudioPlugSharpUILayout\AudioPlugSharpUILayout.csproj" />
 		<ProjectReference Include="..\..\AudioPlugSharp\AudioPlugSharp.csproj" />
 	</ItemGroup>
+
+	<!--
+		Images of its own, rendered with UILayout's and AudioPlugSharpUILayout's into one set of sheets, embedded here:
+		the editor's layout loads them (Layout.ImageAssembly, in CreateEditorLayout) instead of the libraries' prebuilt
+		sheets. The prefix keeps their names apart from the libraries' images; white, so they tint.
+	-->
+	<PropertyGroup>
+		<ImageSheetIncludeReferences>true</ImageSheetIncludeReferences>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ImageSource Include="Images\*.svg" NamePrefix="UILayoutExample." ForceWhite="true" />
+	</ItemGroup>
+
+	<Import Project="$(UILayoutDir)ImageSheetProcessor\ImageSheets.targets" />
 
 </Project>

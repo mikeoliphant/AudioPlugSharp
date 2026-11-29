@@ -170,7 +170,9 @@ namespace AudioPlugSharpUILayout
         }
 
         /// <summary>
-        /// Create the layout. Override to use a MonoGameLayout subclass.
+        /// Create the layout. Override to use a MonoGameLayout subclass, or to set the layout's
+        /// <see cref="Layout.ImageAssembly"/> for a plugin with images of its own (its combined sheets: see
+        /// UILayout's ImageSheets.targets, ImageSheetIncludeReferences).
         /// </summary>
         protected virtual MonoGameLayout CreateEditorLayout()
         {

@@ -30,8 +30,15 @@ public static class AudioTextures
     public const string SwitchOn = "Audio.SwitchOn";
     public const string SwitchOff = "Audio.SwitchOff";
 
+    /// <summary>
+    /// Loads the audio textures into the current layout, unless it has an app's combined sheets
+    /// (<see cref="Layout.ImageAssembly"/>), which hold them already.
+    /// </summary>
     public static void Load()
     {
+        if (Layout.Current.ImageAssembly != null)
+            return;
+
         var loader = new AssemblyResourceContentLoader(typeof(AudioTextures).Assembly);
 
         using (Stream manifest = loader.OpenContentStream("Textures/ImageManifest.xml"))

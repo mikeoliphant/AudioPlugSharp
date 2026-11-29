@@ -11,6 +11,8 @@ namespace UILayoutExample
     /// parameter controls: the gain as a knob, a vertical slider and a horizontal slider, the mute as a switch (each
     /// sends edit gestures to the host, pops its value in while it changes, and follows the parameter's edit value, so
     /// the gain controls follow each other and host automation), and an output level meter fed from the audio thread.
+    /// Its header's icon is an image of its own (Images/Wave.svg), in one set of sheets with UILayout's and
+    /// AudioPlugSharpUILayout's images (see the project file and CreateEditorLayout).
     /// </summary>
     public class UILayoutExamplePlugin : AudioPluginUILayout
     {
@@ -43,7 +45,7 @@ namespace UILayoutExample
             SampleFormatsSupported = EAudioBitsPerSample.Bits32;
 
             EditorWidth = 320;
-            EditorHeight = 176;
+            EditorHeight = 214;
         }
 
         public override void Initialize()
@@ -127,6 +129,13 @@ namespace UILayoutExample
 
         // ---- editor (UI thread) ----
 
+        // The combined sheets embedded in this assembly (ImageSheetIncludeReferences in the project file): UILayout's
+        // and AudioPlugSharpUILayout's images, and this plugin's own
+        protected override MonoGameLayout CreateEditorLayout()
+        {
+            return new MonoGameLayout { ImageAssembly = typeof(UILayoutExamplePlugin).Assembly };
+        }
+
         protected override UIElement CreateEditorUI()
         {
             // Colors from the layout's theme, as the AudioPlugSharpUILayout controls take theirs
@@ -140,6 +149,26 @@ namespace UILayoutExample
                 Padding = new LayoutPadding(16),
                 ChildSpacing = 12,
             };
+
+            // A header: the plugin's own icon (tinted in the accent color) and its name
+            HorizontalStack header = new HorizontalStack
+            {
+                HorizontalAlignment = EHorizontalAlignment.Stretch,
+                ChildSpacing = 8,
+            };
+            root.Children.Add(header);
+
+            header.Children.Add(new ImageElement(Layout.Current.GetImage("UILayoutExample.Wave"))
+            {
+                VerticalAlignment = EVerticalAlignment.Center,
+                Color = theme.Accent,
+            });
+
+            header.Children.Add(new TextBlock(PluginName)
+            {
+                VerticalAlignment = EVerticalAlignment.Center,
+                TextColor = theme.Text,
+            });
 
             // The gain as a named knob and an unnamed vertical slider, the mute as a named switch
             HorizontalStack top = new HorizontalStack

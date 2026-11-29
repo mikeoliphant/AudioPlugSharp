@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- UILayoutExample's header icon: one cycle of a wave, white so it tints. 24 x 24 units (whole pixels at every
+       density). -->
+  <path d="M 2.5 12 C 5.5 3, 9 3, 12 12 S 18.5 21, 21.5 12" fill="none" stroke="#ffffff" stroke-width="2.5"
+        stroke-linecap="round"/>
+</svg>
