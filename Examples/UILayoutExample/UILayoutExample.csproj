@@ -26,6 +26,6 @@
 		<ImageSource Include="Images\*.svg" NamePrefix="UILayoutExample." ForceWhite="true" />
 	</ItemGroup>
 
-	<Import Project="$(UILayoutDir)ImageSheetProcessor\ImageSheets.targets" />
+	<Import Project="$(UILayoutDir)UILayout.ImageSheetProcessor\ImageSheets.targets" />
 
 </Project>

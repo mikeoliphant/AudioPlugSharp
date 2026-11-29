@@ -41,12 +41,10 @@
     <!-- The audio controls (LevelMeter, AudioTextures). Plugins load their own copy in their own context. -->
     <ProjectReference Include="..\AudioPlugSharpUILayout\AudioPlugSharpUILayout.csproj" />
     <ProjectReference Include="$(UILayoutDir)UILayout.Windowing\UILayout.Windowing.csproj" />
-    <ProjectReference Include="$(UILayoutDir)UILayout.MonoGame.Embedded\UILayout.MonoGame.Embedded.csproj" />
+    <ProjectReference Include="$(UILayoutDir)UILayout.MonoGame\UILayout.MonoGame.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The UILayout project keeps its MonoGame reference private; the strip uses MonoGame types (colors). -->
-    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
     <PackageReference Include="AudioIOSharp" Version="0.1.0" />
   </ItemGroup>
 

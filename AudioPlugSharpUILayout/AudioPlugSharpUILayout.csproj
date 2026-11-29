@@ -17,11 +17,6 @@
 		<UILayoutDir Condition="'$(UILayoutDir)' == ''">$(MSBuildThisFileDirectory)..\Dependencies\UILayout\</UILayoutDir>
 	</PropertyGroup>
 
-	<ItemGroup>
-		<!-- Public, so plugins compile against MonoGame types (the UILayout project keeps its reference private). -->
-		<PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
-	</ItemGroup>
-
 	<!--
 		The audio controls' own textures (AudioTextures): sheets and their manifest, rendered in the build from the SVGs
 		in SrcTextures and embedded as AudioPlugSharpUILayout.Textures.*. Names get the "Audio." prefix, so they don't
@@ -51,10 +46,10 @@
 		<ImageSource Include="SrcTextures\SwitchOff.svg" NamePrefix="Audio." Size="32" />
 	</ItemGroup>
 
-	<Import Project="$(UILayoutDir)ImageSheetProcessor\ImageSheets.targets" />
+	<Import Project="$(UILayoutDir)UILayout.ImageSheetProcessor\ImageSheets.targets" />
 
 	<ItemGroup>
-		<ProjectReference Include="$(UILayoutDir)UILayout.MonoGame.Embedded\UILayout.MonoGame.Embedded.csproj" />
+		<ProjectReference Include="$(UILayoutDir)UILayout.MonoGame\UILayout.MonoGame.csproj" />
 		<ProjectReference Include="..\AudioPlugSharp\AudioPlugSharp.csproj" />
 	</ItemGroup>
 </Project>

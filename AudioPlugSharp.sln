@@ -28,7 +28,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AudioPlugSharpUILayout", "A
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Dependencies", "Dependencies", "{609F40C5-C560-40E6-76C7-691311A42DF0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UILayout.MonoGame.Embedded", "Dependencies\UILayout\UILayout.MonoGame.Embedded\UILayout.MonoGame.Embedded.csproj", "{E8C6C04F-7A30-4BEF-8B01-7CB3E5C31A69}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UILayout.MonoGame", "Dependencies\UILayout\UILayout.MonoGame\UILayout.MonoGame.csproj", "{E8C6C04F-7A30-4BEF-8B01-7CB3E5C31A69}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UILayoutExample", "Examples\UILayoutExample\UILayoutExample.csproj", "{7B2E9C41-5D3A-4F6E-9A8B-2C1D0E3F4A5B}"
 EndProject
@@ -60,7 +60,7 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AudioPlugSharpStandalone", 
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "StandaloneTests", "AudioPlugSharpStandalone\Tests\StandaloneTests\StandaloneTests.csproj", "{2B7D4E91-8C3A-4F56-A1E2-9D0C7B6F5A38}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ImageSheetProcessor", "Dependencies\UILayout\ImageSheetProcessor\ImageSheetProcessor.csproj", "{84B2C72B-7C2C-AB36-36FB-C3D9CC647A80}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UILayout.ImageSheetProcessor", "Dependencies\UILayout\UILayout.ImageSheetProcessor\UILayout.ImageSheetProcessor.csproj", "{84B2C72B-7C2C-AB36-36FB-C3D9CC647A80}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -324,7 +324,7 @@ Global
 	EndGlobalSection
 	GlobalSection(SharedMSBuildProjectFiles) = preSolution
 		Dependencies\UILayout\UILayout.DefaultTextures\UILayout.DefaultTextures.projitems*{e8c6c04f-7a30-4bef-8b01-7cb3e5c31a69}*SharedItemsImports = 5
-		Dependencies\UILayout\UILayout.MonoGame\UILayout.MonoGame.projitems*{e8c6c04f-7a30-4bef-8b01-7cb3e5c31a69}*SharedItemsImports = 5
+		Dependencies\UILayout\UILayout.MonoGame.Shared\UILayout.MonoGame.Shared.projitems*{e8c6c04f-7a30-4bef-8b01-7cb3e5c31a69}*SharedItemsImports = 5
 		Dependencies\UILayout\UILayout\UILayout.projitems*{e8c6c04f-7a30-4bef-8b01-7cb3e5c31a69}*SharedItemsImports = 5
 	EndGlobalSection
 EndGlobal
