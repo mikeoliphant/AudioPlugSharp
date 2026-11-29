@@ -154,6 +154,12 @@ public class StatusStrip : IDisposable
         {
             if (window.IsDetached) SetScale(newScale);
         };
+
+        // Detached, a frame as soon as the window needs one (it's shown once its content has drawn)
+        window.Exposed += () =>
+        {
+            if (window.IsDetached && !disposed) host.Tick(0);
+        };
     }
 
     /// <summary>The strip was clicked.</summary>
@@ -219,11 +225,16 @@ public class StatusStrip : IDisposable
         // Sized first, so the window is placed on the screen at its full size
         window.SetClientSize(width, height);
 
-        if (!window.Detach(title, x, y, width, height, owner))
-            return false;
-
-        // The window's close button, Cancel and OK close the panel: the items take the button's room.
+        // The window's close button, Cancel and OK close the panel: the items take the button's room. Before it detaches,
+        // so its first frame is already laid out so.
         ShowAudioButton(false);
+
+        if (!window.Detach(title, x, y, width, height, owner))
+        {
+            ShowAudioButton(true);
+
+            return false;
+        }
 
         return true;
     }
