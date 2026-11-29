@@ -253,6 +253,21 @@ internal sealed unsafe class PluginInstance : IPluginContract, IAbiErrorHandler,
         catch (Exception e) { throw new PluginCodeException(e); }
     }
 
+    public double GetEditorScale(double scale)
+    {
+        if (!(scale > 0) || double.IsInfinity(scale)) throw new ArgumentOutOfRangeException(nameof(scale));
+
+        var editor = _plugin.Editor;
+        if (editor == null) return scale;
+
+        double effective;
+        try { effective = editor.GetEditorScale(scale); }
+        catch (Exception e) { throw new PluginCodeException(e); }
+
+        // An editor's answer the adapter can't size a window with: keep the requested scale.
+        return (effective > 0) && !double.IsInfinity(effective) ? effective : scale;
+    }
+
     public void CloseEditor()
     {
         if (_editorWindowType == EditorWindowType.None) return;

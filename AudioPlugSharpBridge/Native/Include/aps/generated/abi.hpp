@@ -296,6 +296,7 @@ public:
     bool supportsCloseEditor() const noexcept { return api_.close_editor != nullptr; }
     bool supportsGetMidiControllerParam() const noexcept { return api_.get_midi_controller_param != nullptr; }
     bool supportsSetEditorScale() const noexcept { return api_.set_editor_scale != nullptr; }
+    bool supportsGetEditorScale() const noexcept { return api_.get_editor_scale != nullptr; }
 
     // [main] Static description of the plugin.
     Result<PluginInfo> getInfo() const
@@ -480,6 +481,17 @@ public:
     {
         if (api_.set_editor_scale == nullptr) return Status{APS_NOT_SUPPORTED};
         return Status{api_.set_editor_scale(api_.self, scale)};
+    }
+
+    // [main] The UI scale the editor draws at for the host's or the OS's scale (an editor can round it, for example to the densities its images come in). The adapter sizes the window with it and passes it to OpenEditor and SetEditorScale. Callable while the editor is closed.
+    Result<double> getEditorScale(double scale) const
+    {
+        if (api_.get_editor_scale == nullptr) return Result<double>{APS_NOT_SUPPORTED};
+        double out{};
+        Result<double> r;
+        r.code = api_.get_editor_scale(api_.self, scale, &out);
+        if (r.code == APS_OK) r.value = out;
+        return r;
     }
 
 private:

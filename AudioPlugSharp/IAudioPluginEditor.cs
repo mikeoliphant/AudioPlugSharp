@@ -90,6 +90,17 @@ namespace AudioPlugSharp
         {
         }
 
+        /// <summary>
+        /// The UI scale the editor draws at for the host's or the OS's <paramref name="scale"/>. The host side sizes
+        /// the window with it and passes it to <see cref="OpenEditor"/> and <see cref="SetEditorScale"/>, so an editor
+        /// that rounds the scale (for example to the densities its images come in) gets a window that fits. Called
+        /// whether or not the editor is open. The default keeps the scale.
+        /// </summary>
+        double GetEditorScale(double scale)
+        {
+            return scale;
+        }
+
         /// <summary>Stop the editor and release everything tied to the window.</summary>
         void CloseEditor();
     }

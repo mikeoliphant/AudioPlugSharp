@@ -254,6 +254,9 @@ typedef struct aps_plugin_api {
 
     /* [main] [optional] The UI scale of the open editor changed (the host's scale, or the window moved to a monitor with another DPI). The adapter resizes the window to the editor's logical size x scale. */
     aps_result (APS_CALL *set_editor_scale)(void* self, double scale);
+
+    /* [main] [optional] The UI scale the editor draws at for the host's or the OS's scale (an editor can round it, for example to the densities its images come in). The adapter sizes the window with it and passes it to OpenEditor and SetEditorScale. Callable while the editor is closed. */
+    aps_result (APS_CALL *get_editor_scale)(void* self, double scale, double* out_value);
 } aps_plugin_api;
 
 /* Services of the native adapter. Implemented natively, called from C#. */
@@ -358,7 +361,7 @@ APS_ABI_ASSERT(offsetof(aps_process_data, num_output_events) == 56, "aps_process
 APS_ABI_ASSERT(offsetof(aps_process_data, transport_flags) == 60, "aps_process_data.transport_flags offset");
 APS_ABI_ASSERT(offsetof(aps_process_data, project_sample) == 64, "aps_process_data.project_sample offset");
 APS_ABI_ASSERT(offsetof(aps_process_data, tempo) == 72, "aps_process_data.tempo offset");
-APS_ABI_ASSERT(sizeof(aps_plugin_api) == 192, "aps_plugin_api size");
+APS_ABI_ASSERT(sizeof(aps_plugin_api) == 200, "aps_plugin_api size");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, struct_size) == 0, "aps_plugin_api.struct_size offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, abi_version) == 4, "aps_plugin_api.abi_version offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, self) == 8, "aps_plugin_api.self offset");
@@ -384,6 +387,7 @@ APS_ABI_ASSERT(offsetof(aps_plugin_api, set_editor_size) == 160, "aps_plugin_api
 APS_ABI_ASSERT(offsetof(aps_plugin_api, close_editor) == 168, "aps_plugin_api.close_editor offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, get_midi_controller_param) == 176, "aps_plugin_api.get_midi_controller_param offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, set_editor_scale) == 184, "aps_plugin_api.set_editor_scale offset");
+APS_ABI_ASSERT(offsetof(aps_plugin_api, get_editor_scale) == 192, "aps_plugin_api.get_editor_scale offset");
 APS_ABI_ASSERT(sizeof(aps_host_api) == 72, "aps_host_api size");
 APS_ABI_ASSERT(offsetof(aps_host_api, struct_size) == 0, "aps_host_api.struct_size offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, abi_version) == 4, "aps_host_api.abi_version offset");

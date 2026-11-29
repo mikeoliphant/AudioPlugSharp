@@ -313,6 +313,12 @@
         "signature": "aps_result(void* self, double scale)",
         "thread": "main",
         "optional": true
+      },
+      {
+        "name": "get_editor_scale",
+        "signature": "aps_result(void* self, double scale, double* out_value)",
+        "thread": "main",
+        "optional": true
       }
     ]
   }

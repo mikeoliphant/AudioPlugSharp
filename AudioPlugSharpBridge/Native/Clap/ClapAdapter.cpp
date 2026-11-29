@@ -897,8 +897,14 @@ private:
         if (hostScale_ <= 0) applyEditorScale();
     }
 
-    // The UI scale: the host's if it gave one (gui.set_scale), otherwise the OS's for the editor window.
-    double editorScale() const { return hostScale_ > 0 ? hostScale_ : osScale_; }
+    // The UI scale: the host's if it gave one (gui.set_scale), otherwise the OS's for the editor window, as the editor
+    // draws at it (GetEditorScale: it can round it, and the window is sized to what it draws).
+    double editorScale() const {
+        const double requested = hostScale_ > 0 ? hostScale_ : osScale_;
+        const double scale = api_ ? api_->getEditorScale(requested).valueOr(requested) : requested;
+
+        return scale > 0 ? scale : requested;
+    }
 
     // The open editor follows a new scale: it redraws at the scale, its window gets its logical size at the scale,
     // and the host is asked to resize (it then calls set_size).

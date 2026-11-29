@@ -1039,7 +1039,8 @@ void test(const Tested& t) {
             return -1;
         };
 
-        // A slow runner (Xvfb, software GL) may not have drawn the resized editor yet: wait for the expected row.
+        // The first frame at a new scale can come late on a slow runner (Xvfb, software GL; another density's sheets
+        // load): wait for the expected row.
         const auto settledRow = [&](int expected) {
             int row = trackRow(daw.capture());
             for (int i = 0; i < 30 && (row < expected - 3 || row > expected + 3); ++i) {
@@ -1075,6 +1076,23 @@ void test(const Tested& t) {
             check(r.getWidth() == 2 * width && r.getHeight() == 2 * height, "getSize reports window pixels at scale 2");
             check(ew == 2 * width && eh == 2 * height, "the editor window has the scaled size");
             check(row1 > 0 && row2 >= 2 * row1 - 3 && row2 <= 2 * row1 + 3, "the editor draws at scale 2 (its text moved down 2x)");
+
+            // A scale between the image densities: the editor draws at the nearest one (1.3 -> 1.25), and the view is
+            // sized to what it draws (GetEditorScale), not to the host's scale.
+            check(setScale(1.3f), "setContentScaleFactor(1.3): the plugin asks the host to resize (resizeView)");
+            a.view->getSize(&r);
+            daw.editorSize(0, ew, eh);
+            const int snappedWidth = width * 5 / 4, snappedHeight = height * 5 / 4, snappedRow = (row1 * 5 + 2) / 4;
+            const int row13 = settledRow(snappedRow);
+            std::printf("    scale 1.3: resizeView %dx%d, getSize %dx%d, window %dx%d, text row %d\n",
+                        a.frame.lastResize.getWidth(), a.frame.lastResize.getHeight(), r.getWidth(), r.getHeight(), ew, eh,
+                        row13);
+            check(a.frame.lastResize.getWidth() == snappedWidth && a.frame.lastResize.getHeight() == snappedHeight,
+                  "resizeView asks for the logical size x the snapped scale (1.25)");
+            check(r.getWidth() == snappedWidth && r.getHeight() == snappedHeight, "getSize reports window pixels at the snapped scale");
+            check(ew == snappedWidth && eh == snappedHeight, "the editor window has the snapped size");
+            check(row1 > 0 && row13 >= snappedRow - 3 && row13 <= snappedRow + 3, "the editor draws at the snapped scale");
+
             check(setScale(1.0f), "setContentScaleFactor(1): back");
             a.view->getSize(&r);
             daw.editorSize(0, ew, eh);

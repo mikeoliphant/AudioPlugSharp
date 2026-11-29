@@ -463,6 +463,15 @@ namespace AudioPlugSharpUILayout
         }
 
         /// <summary>
+        /// The layout draws at the scale snapped to an image density (<see cref="Layout.SnapScale"/>), so the window
+        /// is sized at that scale too.
+        /// </summary>
+        public override double GetEditorScale(double scale)
+        {
+            return Layout.SnapScale((float)scale);
+        }
+
+        /// <summary>
         /// The UI scale of the open editor (1 = 96 DPI).
         /// </summary>
         public double EditorScale

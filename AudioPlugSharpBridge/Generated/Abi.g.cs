@@ -215,6 +215,7 @@ internal unsafe struct PluginApiVTable
     public delegate* unmanaged<void*, int> CloseEditor;
     public delegate* unmanaged<void*, uint, int*, int> GetMidiControllerParam;
     public delegate* unmanaged<void*, double, int> SetEditorScale;
+    public delegate* unmanaged<void*, double, double*, int> GetEditorScale;
 }
 
 /// <summary>Mirror of aps_host_api.</summary>
@@ -335,7 +336,7 @@ internal static unsafe class AbiLayout
             if ((byte*)&v.ProjectSample - (byte*)&v != 64) return "aps_process_data.ProjectSample: offset mismatch (expected 64)";
             if ((byte*)&v.Tempo - (byte*)&v != 72) return "aps_process_data.Tempo: offset mismatch (expected 72)";
         }
-        if (sizeof(PluginApiVTable) != 192) return $"aps_plugin_api: size {sizeof(PluginApiVTable)}, expected 192";
+        if (sizeof(PluginApiVTable) != 200) return $"aps_plugin_api: size {sizeof(PluginApiVTable)}, expected 200";
         {
             PluginApiVTable v = default;
             if ((byte*)&v.StructSize - (byte*)&v != 0) return "aps_plugin_api.StructSize: offset mismatch (expected 0)";
@@ -363,6 +364,7 @@ internal static unsafe class AbiLayout
             if ((byte*)&v.CloseEditor - (byte*)&v != 168) return "aps_plugin_api.CloseEditor: offset mismatch (expected 168)";
             if ((byte*)&v.GetMidiControllerParam - (byte*)&v != 176) return "aps_plugin_api.GetMidiControllerParam: offset mismatch (expected 176)";
             if ((byte*)&v.SetEditorScale - (byte*)&v != 184) return "aps_plugin_api.SetEditorScale: offset mismatch (expected 184)";
+            if ((byte*)&v.GetEditorScale - (byte*)&v != 192) return "aps_plugin_api.GetEditorScale: offset mismatch (expected 192)";
         }
         if (sizeof(HostApiVTable) != 72) return $"aps_host_api: size {sizeof(HostApiVTable)}, expected 72";
         {

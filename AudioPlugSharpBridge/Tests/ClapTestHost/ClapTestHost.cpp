@@ -838,7 +838,8 @@ void test(const clap_plugin_entry_t* entry) {
             return -1;
         };
 
-        // A slow runner (Xvfb, software GL) may not have drawn the resized editor yet: wait for the expected row.
+        // The first frame at a new scale can come late on a slow runner (Xvfb, software GL; another density's sheets
+        // load): wait for the expected row.
         const auto settledRow = [&](int expected) {
             int row = trackRow(daw.capture());
             for (int i = 0; i < 30 && (row < expected - 3 || row > expected + 3); ++i) {
@@ -872,6 +873,23 @@ void test(const clap_plugin_entry_t* entry) {
         check(gw == 2 * width && gh == 2 * height, "get_size reports window pixels at scale 2");
         check(ew == int(2 * width) && eh == int(2 * height), "the editor window has the scaled size");
         check(row1 > 0 && row2 >= 2 * row1 - 3 && row2 <= 2 * row1 + 3, "the editor draws at scale 2 (its text moved down 2x)");
+
+        // A scale between the image densities: the editor draws at the nearest one (1.3 -> 1.25), and get_size and
+        // request_resize follow what it draws (GetEditorScale), not the host's scale.
+        check(setScale(1.3), "set_scale(1.3): accepted, and the plugin asks the host to resize (request_resize)");
+        a.gui->get_size(a.plugin, &gw, &gh);
+        daw.editorSize(0, ew, eh);
+        const uint32_t snappedWidth = width * 5 / 4, snappedHeight = height * 5 / 4;
+        const int snappedRow = (row1 * 5 + 2) / 4;
+        const int row13 = settledRow(snappedRow);
+        std::printf("    scale 1.3: request_resize %ux%u, get_size %ux%u, window %dx%d, text row %d\n",
+                    h.requestedWidth, h.requestedHeight, gw, gh, ew, eh, row13);
+        check(h.requestedWidth == snappedWidth && h.requestedHeight == snappedHeight,
+              "request_resize asks for the logical size x the snapped scale (1.25)");
+        check(gw == snappedWidth && gh == snappedHeight, "get_size reports window pixels at the snapped scale");
+        check(ew == int(snappedWidth) && eh == int(snappedHeight), "the editor window has the snapped size");
+        check(row1 > 0 && row13 >= snappedRow - 3 && row13 <= snappedRow + 3, "the editor draws at the snapped scale");
+
         check(setScale(1.0), "set_scale(1): back");
         a.gui->get_size(a.plugin, &gw, &gh);
         daw.editorSize(0, ew, eh);

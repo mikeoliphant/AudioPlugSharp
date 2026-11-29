@@ -807,8 +807,14 @@ public:
         height = aps::toWindowPixels(editorInfo_.height, editorScale());
     }
 
-    // The UI scale: the host's if it gave one (setContentScaleFactor), otherwise the OS's for the editor window.
-    double editorScale() const { return hostScale_ > 0 ? hostScale_ : osScale_; }
+    // The UI scale: the host's if it gave one (setContentScaleFactor), otherwise the OS's for the editor window, as
+    // the editor draws at it (GetEditorScale: it can round it, and the window is sized to what it draws).
+    double editorScale() const {
+        const double requested = hostScale_ > 0 ? hostScale_ : osScale_;
+        const double scale = api_ ? api_->getEditorScale(requested).valueOr(requested) : requested;
+
+        return scale > 0 ? scale : requested;
+    }
 
     void setHostScale(double scale) {
         hostScale_ = scale > 0 ? scale : 0;

@@ -336,6 +336,13 @@ internal interface IPluginContract
     /// The adapter resizes the window to the editor's logical size x <paramref name="scale"/>.
     /// </summary>
     [MainThread, OptionalMember] void SetEditorScale(double scale);
+
+    /// <summary>
+    /// The UI scale the editor draws at for the host's or the OS's <paramref name="scale"/> (an editor can round it,
+    /// for example to the densities its images come in). The adapter sizes the window with it and passes it to
+    /// OpenEditor and SetEditorScale. Callable while the editor is closed.
+    /// </summary>
+    [MainThread, OptionalMember] double GetEditorScale(double scale);
 }
 
 /// <summary>Services of the native adapter. Implemented natively, called from C#.</summary>

@@ -541,6 +541,8 @@ public class StandaloneHost : IStandaloneHost
     StatusStrip? strip;
     bool editorOpen;
     double scale = 1;
+    // The scale the editor draws at for the window's (GetEditorScale: it can round it); its sizes use it.
+    double editorScale = 1;
     int uiThreadId;
     // The window's width without an editor (the strip alone), and the generated editor's least: the strip's items fit.
     const uint NoEditorWidth = 400;
@@ -575,13 +577,15 @@ public class StandaloneHost : IStandaloneHost
         window = NativeWindow.CreateTopLevel(plugin.PluginName, (int)width, (int)height + stripHeight, showEditor && editor!.CanResizeEditor);
 
         scale = window.Scale;
-        window.SetClientSize(Pixels(width), Pixels(height) + Pixels(stripHeight));
+        editorScale = showEditor ? EditorScaleFor(scale) : scale;
+
+        window.SetClientSize(EditorPixels(width), EditorPixels(height) + Pixels(stripHeight));
 
         // Before the editor's window: a window gives keyboard focus to the child created last, which should be the
         // editor's.
         try
         {
-            strip = new StatusStrip(window, Pixels(height), window.ClientWidth, Pixels(stripHeight), scale,
+            strip = new StatusStrip(window, EditorPixels(height), window.ClientWidth, Pixels(stripHeight), scale,
                 s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false), hasMidiInput));
 
             strip.Clicked += () =>
@@ -597,13 +601,13 @@ public class StandaloneHost : IStandaloneHost
 
             if (!showEditor) height = 100;
 
-            window.SetClientSize(Pixels(width), Pixels(height));
+            window.SetClientSize(EditorPixels(width), EditorPixels(height));
         }
 
         if (showEditor)
         {
-            editorWindow = window.CreateChild(0, 0, window.ClientWidth, Pixels(height));
-            editor!.OpenEditor(editorWindow.Handle, (EditorWindowType)editorWindow.WindowType, scale);
+            editorWindow = window.CreateChild(0, 0, window.ClientWidth, EditorPixels(height));
+            editor!.OpenEditor(editorWindow.Handle, (EditorWindowType)editorWindow.WindowType, editorScale);
             editorOpen = true;
 
             editorWindow.KeepControl(); // after the editor wrapped the window (SDL)
@@ -651,7 +655,17 @@ public class StandaloneHost : IStandaloneHost
 
     int Pixels(int units) => Pixels((uint)units);
 
-    uint Units(int pixels) => (uint)Math.Max(1, Math.Round(pixels / scale));
+    // The editor's sizes (and the window's without an editor, where editorScale is the window's).
+    int EditorPixels(uint units) => Math.Max(1, (int)Math.Round(units * editorScale));
+
+    uint EditorUnits(int pixels) => (uint)Math.Max(1, Math.Round(pixels / editorScale));
+
+    double EditorScaleFor(double windowScale)
+    {
+        double effective = editor!.GetEditorScale(windowScale);
+
+        return (effective > 0) && !double.IsInfinity(effective) ? effective : windowScale;
+    }
 
     // The strip's height in the main window: none while it's out of it, or hidden.
     int StripPixels => (strip != null) && !stripDetached && strip.IsShown ? Pixels(strip.TotalHeight) : 0;
@@ -706,7 +720,7 @@ public class StandaloneHost : IStandaloneHost
     {
         if (EditorFullscreen) return;
 
-        int width = editorOpen ? Pixels(editor!.EditorWidth) : Pixels(NoEditorWidth);
+        int width = editorOpen ? EditorPixels(editor!.EditorWidth) : Pixels(NoEditorWidth);
 
         if (PanelOpen && !stripDetached)
         {
@@ -716,7 +730,7 @@ public class StandaloneHost : IStandaloneHost
             else if (width >= editorWidthAtOpen) width = Math.Max(panelWidth, editorWidthAtOpen) + width - editorWidthAtOpen;
         }
 
-        int height = editorOpen ? Pixels(editor!.EditorHeight) : 0;
+        int height = editorOpen ? EditorPixels(editor!.EditorHeight) : 0;
 
         window!.SetClientSize(width, height + StripPixels);
     }
@@ -818,9 +832,9 @@ public class StandaloneHost : IStandaloneHost
 
         if (!editor!.CanResizeEditor)
         {
-            int fixedHeight = Pixels(editor.EditorHeight);
+            int fixedHeight = EditorPixels(editor.EditorHeight);
 
-            editorWindow!.SetClientSize(Pixels(editor.EditorWidth), fixedHeight);
+            editorWindow!.SetClientSize(EditorPixels(editor.EditorWidth), fixedHeight);
             PlaceStrip(fixedHeight, width);
 
             return;
@@ -895,7 +909,7 @@ public class StandaloneHost : IStandaloneHost
     void EditorWindowResized(int width, int height)
     {
         if (!editorOpen || !editor!.CanResizeEditor) return;
-        uint units = Units(width), unitsHigh = Units(height);
+        uint units = EditorUnits(width), unitsHigh = EditorUnits(height);
         if (units == editor.EditorWidth && unitsHigh == editor.EditorHeight) return;
         if (!editor.SetEditorSize(units, unitsHigh) && !editorWindow!.IsFullscreen)
             SizeWindowToContent(); // the size it took instead
@@ -909,7 +923,17 @@ public class StandaloneHost : IStandaloneHost
 
         scale = newScale;
 
-        if (editorOpen) editor!.SetEditorScale(scale);
+        if (editorOpen)
+        {
+            editorScale = EditorScaleFor(scale);
+
+            editor!.SetEditorScale(editorScale);
+        }
+        else
+        {
+            editorScale = scale;
+        }
+
         strip?.SetScale(scale);
 
         SizeWindowToContent();

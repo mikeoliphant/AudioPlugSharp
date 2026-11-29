@@ -40,6 +40,7 @@ internal static unsafe partial class PluginApiThunks
         api->CloseEditor = &CloseEditor;
         api->GetMidiControllerParam = &GetMidiControllerParam;
         api->SetEditorScale = &SetEditorScale;
+        api->GetEditorScale = &GetEditorScale;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -384,5 +385,20 @@ internal static unsafe partial class PluginApiThunks
         catch (ArgumentException) { return AbiResult.InvalidArgument; }
         catch (NotSupportedException) { return AbiResult.NotSupported; }
         catch (Exception e) { return Fail(self, "SetEditorScale", e); }
+    }
+
+    /// <summary>[main] The UI scale the editor draws at for the host&apos;s or the OS&apos;s scale (an editor can round it, for example to the densities its images come in). The adapter sizes the window with it and passes it to OpenEditor and SetEditorScale. Callable while the editor is closed.</summary>
+    [UnmanagedCallersOnly]
+    internal static int GetEditorScale(void* self, double scale, double* outValue)
+    {
+        try
+        {
+            if (outValue == null) return AbiResult.InvalidArgument;
+            *outValue = Get(self).GetEditorScale(scale);
+            return AbiResult.Ok;
+        }
+        catch (ArgumentException) { return AbiResult.InvalidArgument; }
+        catch (NotSupportedException) { return AbiResult.NotSupported; }
+        catch (Exception e) { return Fail(self, "GetEditorScale", e); }
     }
 }

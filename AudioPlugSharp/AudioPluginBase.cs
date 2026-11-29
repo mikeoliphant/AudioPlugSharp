@@ -279,6 +279,11 @@ namespace AudioPlugSharp
         {
         }
 
+        public virtual double GetEditorScale(double scale)
+        {
+            return scale;
+        }
+
         public virtual void CloseEditor()
         {
         }
