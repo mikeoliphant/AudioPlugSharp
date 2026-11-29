@@ -22,7 +22,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
+#include <string>
 
 namespace aps {
 namespace {
@@ -454,8 +456,60 @@ std::unique_ptr<EditorWindow> EditorWindow::create(intptr_t parent, uint32_t wid
 
 EditorWindowType EditorWindow::platformWindowType() { return EditorWindowType::X11; }
 
-// No standard X11 UI scale to read (Xft.dpi, GDK_SCALE, ... are toolkit conventions); hosts can give one (CLAP
-// set_scale, VST3 setContentScaleFactor).
-double EditorWindow::platformScale(intptr_t) { return 1.0; }
+// The desktop's scale, as toolkits read it (X11 has no standard one): Xft.dpi in the X resources (RESOURCE_MANAGER on
+// the root window, read now rather than as a connection saw it when it opened; KDE and GNOME set it, 96 x the scale)
+// divided by 96, else GDK_SCALE, else 1. A scale the host gives (CLAP set_scale, VST3 setContentScaleFactor) wins. Kept
+// in step with UILayout.Windowing's X11Window.ReadDesktopScale (standalone windows).
+double EditorWindow::platformScale(intptr_t) {
+    double dpi = 0;
+
+    // A connection of its own, for the moment: this is asked rarely (an editor opening), outside any window
+    if (Display* display = XOpenDisplay(nullptr)) {
+        Atom resourceManager = XInternAtom(display, "RESOURCE_MANAGER", True); // None if nothing ever set resources
+
+        if (resourceManager != None) {
+            Atom type = None;
+            int format = 0;
+            unsigned long count = 0, after = 0;
+            unsigned char* data = nullptr;
+
+            // Up to 1 MB (the length is in 32-bit units)
+            if (XGetWindowProperty(display, DefaultRootWindow(display), resourceManager, 0, 1 << 18, False,
+                    AnyPropertyType, &type, &format, &count, &after, &data) == Success && data) {
+                if (format == 8) {
+                    // "name:\tvalue" lines
+                    std::string resources(reinterpret_cast<const char*>(data), count);
+                    static const char key[] = "Xft.dpi:";
+                    size_t pos = 0;
+
+                    while (pos < resources.size()) {
+                        size_t end = resources.find('\n', pos);
+                        if (end == std::string::npos) end = resources.size();
+
+                        if (resources.compare(pos, sizeof(key) - 1, key) == 0) {
+                            dpi = std::strtod(resources.c_str() + pos + sizeof(key) - 1, nullptr); // skips the tab
+                            break;
+                        }
+
+                        pos = end + 1;
+                    }
+                }
+
+                XFree(data);
+            }
+        }
+
+        XCloseDisplay(display);
+    }
+
+    if (dpi > 0) return dpi / 96.0;
+
+    if (const char* gdkScale = std::getenv("GDK_SCALE")) {
+        int scale = std::atoi(gdkScale);
+        if (scale > 0) return scale;
+    }
+
+    return 1.0;
+}
 
 } // namespace aps

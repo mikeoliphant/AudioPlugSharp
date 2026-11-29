@@ -78,7 +78,8 @@ public:
     virtual double dpiScale() const { return 1.0; }
 
     // The OS UI scale for an editor about to open in `parent` (0: no window yet, the default for the calling
-    // thread). Windows: the window's DPI (96 in a DPI-unaware host, which Windows then stretches). Elsewhere 1.
+    // thread). Windows: the window's DPI (96 in a DPI-unaware host, which Windows then stretches). X11: the desktop's
+    // (Xft.dpi / 96, else GDK_SCALE, else 1). Elsewhere 1.
     static double platformScale(intptr_t parent);
 
     // The adapter passed this keystroke to the editor itself, from the host's key callback (VST3
