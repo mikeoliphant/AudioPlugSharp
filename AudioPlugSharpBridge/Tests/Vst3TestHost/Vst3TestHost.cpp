@@ -1038,6 +1038,18 @@ void test(const Tested& t) {
                 if (c.countNear(x0(0), y, x0(0) + int(width), y + 1, 255, 255, 255, 40) > 0) return y - kMargin;
             return -1;
         };
+
+        // A slow runner (Xvfb, software GL) may not have drawn the resized editor yet: wait for the expected row.
+        const auto settledRow = [&](int expected) {
+            int row = trackRow(daw.capture());
+            for (int i = 0; i < 30 && (row < expected - 3 || row > expected + 3); ++i) {
+                pump(100, daw, editors);
+                row = trackRow(daw.capture());
+            }
+
+            return row;
+        };
+
         const int row1 = trackRow(daw.capture());
         IPlugViewContentScaleSupport* scaling = nullptr;
         a.view->queryInterface(IPlugViewContentScaleSupport::iid, reinterpret_cast<void**>(&scaling));
@@ -1054,7 +1066,7 @@ void test(const Tested& t) {
             a.view->getSize(&r);
             int ew = 0, eh = 0;
             daw.editorSize(0, ew, eh);
-            const int row2 = trackRow(daw.capture());
+            const int row2 = settledRow(2 * row1);
             std::printf("    scale 2: resizeView %dx%d, getSize %dx%d, window %dx%d, text row %d (%d at scale 1)\n",
                         a.frame.lastResize.getWidth(), a.frame.lastResize.getHeight(), r.getWidth(), r.getHeight(), ew, eh,
                         row2, row1);
@@ -1067,7 +1079,7 @@ void test(const Tested& t) {
             a.view->getSize(&r);
             daw.editorSize(0, ew, eh);
             check(r.getWidth() == width && r.getHeight() == height && ew == width && eh == height, "back to the logical size at scale 1");
-            check(trackRow(daw.capture()) == row1 && renders(daw.capture(), 0), "the editor draws at scale 1 again");
+            check(settledRow(row1) == row1 && renders(daw.capture(), 0), "the editor draws at scale 1 again");
             scaling->release();
         }
     }
