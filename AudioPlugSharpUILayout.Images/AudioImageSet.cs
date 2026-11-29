@@ -14,9 +14,9 @@ public class AudioImageSet : ImageSet
         images.ForceWhite = true;
 
         // Nine-patches: corners are (size / 2) - 1 pixels, with a straight pixel between each corner's curve and the
-        // 2-pixel middle (see UILayout's NinePatchWrapper).
-        images.AddSvg("MeterBackground");
-        images.AddSvg("MeterBar");
+        // 2-pixel middle (see UILayout's NinePatchWrapper), an even number of pixels at every density.
+        images.AddNinePatch("MeterBackground");
+        images.AddNinePatch("MeterBar");
 
         // Knobs: shadow, body, highlight, ring and pointer the same size, layered and centered (the pointer rotated
         // about its center).
