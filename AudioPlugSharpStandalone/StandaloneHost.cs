@@ -1053,24 +1053,33 @@ public class StandaloneHost : IStandaloneHost
         if (!editorOpen) return;
         int cursor = Interlocked.Exchange(ref pendingCursorVisible, NoRequest);
         if (cursor != NoRequest) editorWindow!.SetCursorVisible(cursor != 0);
-        int fullscreen = Volatile.Read(ref pendingFullscreen);
-
-        // The settings window is owned by the main window or the fullscreen editor, whichever was in front: it closes
-        // first (at the strip's next tick), and the request waits for that.
-        if ((fullscreen != NoRequest) && ((fullscreen != 0) != editorWindow!.IsFullscreen) && stripDetached)
-        {
-            strip!.SetOpen(false);
-
-            return;
-        }
-
-        fullscreen = Interlocked.Exchange(ref pendingFullscreen, NoRequest);
+        int fullscreen = Interlocked.Exchange(ref pendingFullscreen, NoRequest);
 
         if (fullscreen != NoRequest && (fullscreen == 0 || editor!.CanResizeEditor))
         {
             bool wasFullscreen = editorWindow!.IsFullscreen;
 
+            // The settings window stays open, owned by whichever window is in front: the main window again before the
+            // editor leaves fullscreen, the editor once it's fullscreen. Where the user moved it is remembered from the
+            // main window first.
+            if (stripDetached && wasFullscreen && (fullscreen == 0))
+            {
+                strip!.SetDetachedOwner(null);
+
+                settingsOverFullscreen = false;
+            }
+
+            if (stripDetached && !wasFullscreen && (fullscreen != 0))
+                RememberSettingsWindow();
+
             IsEditorFullscreen = editorWindow.SetFullscreen(fullscreen != 0);
+
+            if (stripDetached && !wasFullscreen && IsEditorFullscreen)
+            {
+                strip!.SetDetachedOwner(editorWindow);
+
+                settingsOverFullscreen = true;
+            }
 
             // Back in the window, which kept its size: the editor and strip laid out in it again (the strip may have
             // come or gone, or been put back, meanwhile)

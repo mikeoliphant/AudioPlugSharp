@@ -232,6 +232,9 @@ public class StatusStrip : IDisposable
     /// moved it.</summary>
     public bool TryGetDetachedPosition(out int x, out int y) => window.TryGetDetachedPosition(out x, out y);
 
+    /// <summary>The detached window's owner (null: the main window), for example the fullscreen editor.</summary>
+    public void SetDetachedOwner(NativeWindow? owner) => window.SetDetachedOwner(owner);
+
     /// <summary>Puts the strip's window back into the main window, as <see cref="SetBounds"/> places it.</summary>
     public void Attach(int y, int width, int height)
     {
