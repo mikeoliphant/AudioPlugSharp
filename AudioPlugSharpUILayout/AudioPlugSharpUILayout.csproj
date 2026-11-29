@@ -22,12 +22,18 @@
 		<PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
 	</ItemGroup>
 
-	<!-- The audio controls' own textures (AudioTextures): a sheet and its manifest, rendered from SrcTextures by
-	     AudioPlugSharpImageProcessor. -->
+	<!-- The audio controls' own textures (AudioTextures): sheets and their manifest, rendered in the build from
+	     AudioPlugSharpUILayout.Images (the SVGs in SrcTextures) and embedded as AudioPlugSharpUILayout.Textures.* -->
+	<PropertyGroup>
+		<ImageSheetName>AudioSheet</ImageSheetName>
+		<ImageSheetResourcePrefix>AudioPlugSharpUILayout.Textures.</ImageSheetResourcePrefix>
+	</PropertyGroup>
+
 	<ItemGroup>
-		<EmbeddedResource Include="Textures\*.png" />
-		<EmbeddedResource Include="Textures\ImageManifest.xml" />
+		<ImageSetProject Include="..\AudioPlugSharpUILayout.Images\AudioPlugSharpUILayout.Images.csproj" />
 	</ItemGroup>
+
+	<Import Project="$(UILayoutDir)ImageSheetProcessor\ImageSheets.targets" />
 
 	<ItemGroup>
 		<ProjectReference Include="$(UILayoutDir)UILayout.MonoGame.Embedded\UILayout.MonoGame.Embedded.csproj" />

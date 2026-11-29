@@ -53,18 +53,12 @@ jobs:
 
     - name: Linux packages
       if: runner.os == 'Linux'
-      # X11 for the editor windows; Xvfb and Mesa (llvmpipe) for the editor tests; binutils for the binary check
+      # X11 for the editor windows; Xvfb and Mesa (llvmpipe) for the editor tests; binutils for the binary check;
+      # FreeType for the image sheets' fonts on arm64 (the processor bundles it for x64; the sheets are rendered in
+      # the build)
       run: |
         sudo apt-get update
         sudo apt-get install -y libx11-dev xvfb libgl1-mesa-dri libglx-mesa0 binutils libfreetype6
-
-    - name: Image sheets
-      # The sheets and manifests aren't tracked: render UILayout's defaults and AudioPlugSharpUILayout's textures
-      # before anything embeds them (FreeType for the fonts). By hand for now, until image processing is part of the
-      # build.
-      run: |
-        dotnet run --project Dependencies/UILayout/DefaultTexturesProcessor -c Release
-        dotnet run --project AudioPlugSharpImageProcessor -c Release
 
     - name: Build
       run: |
