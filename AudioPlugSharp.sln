@@ -244,7 +244,6 @@ Global
 		{E3D78C8F-93BB-43B4-8774-0A3F08594024} = {F427CAA0-B75D-4186-9B6D-3E97BB729B4C}
 		{518B2E52-C5C6-4204-A8E4-47F486748947} = {F427CAA0-B75D-4186-9B6D-3E97BB729B4C}
 		{E8C6C04F-7A30-4BEF-8B01-7CB3E5C31A69} = {609F40C5-C560-40E6-76C7-691311A42DF0}
-		{3C8A5E21-6B4F-4D2A-9E17-5A0C2F8B7D41} = {609F40C5-C560-40E6-76C7-691311A42DF0}
 		{7B2E9C41-5D3A-4F6E-9A8B-2C1D0E3F4A5B} = {F427CAA0-B75D-4186-9B6D-3E97BB729B4C}
 		{46B31989-12EA-4BF8-BE35-17E72C841737} = {F427CAA0-B75D-4186-9B6D-3E97BB729B4C}
 		{2E7B4402-50F5-421B-9350-BBF28E9D2659} = {A27AA9EA-4AC3-4D37-9D02-B215FB34CC49}
@@ -253,16 +252,12 @@ Global
 		{ECE61EDA-46AF-4339-B95D-04BB478AD363} = {A27AA9EA-4AC3-4D37-9D02-B215FB34CC49}
 		{A0DA23AD-3286-4E2E-981E-6AF7E992B4E4} = {A27AA9EA-4AC3-4D37-9D02-B215FB34CC49}
 		{BF936761-37CD-4EF1-B3BD-034BD08275F4} = {A27AA9EA-4AC3-4D37-9D02-B215FB34CC49}
+		{3C8A5E21-6B4F-4D2A-9E17-5A0C2F8B7D41} = {609F40C5-C560-40E6-76C7-691311A42DF0}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {80717CF5-9E50-46E6-8E47-04E88EB429BD}
 	EndGlobalSection
 	GlobalSection(SharedMSBuildProjectFiles) = preSolution
-		Dependencies\UILayout\UILayout.DefaultTextures\UILayout.DefaultTextures.projitems*{84b2c72b-7c2c-ab36-36fb-c3d9cc647a80}*SharedItemsImports = 5
-		Dependencies\UILayout\UILayout.MonoGame.Game\UILayout.MonoGame.Game.projitems*{84b2c72b-7c2c-ab36-36fb-c3d9cc647a80}*SharedItemsImports = 5
-		Dependencies\UILayout\UILayout.MonoGame\UILayout.MonoGame.projitems*{84b2c72b-7c2c-ab36-36fb-c3d9cc647a80}*SharedItemsImports = 5
-		Dependencies\UILayout\UILayout\UILayout.projitems*{84b2c72b-7c2c-ab36-36fb-c3d9cc647a80}*SharedItemsImports = 5
-		Dependencies\UILayout\UILayout.CrossPlatform\UILayout.CrossPlatform.projitems*{e8c6c04f-7a30-4bef-8b01-7cb3e5c31a69}*SharedItemsImports = 5
 		Dependencies\UILayout\UILayout.DefaultTextures\UILayout.DefaultTextures.projitems*{e8c6c04f-7a30-4bef-8b01-7cb3e5c31a69}*SharedItemsImports = 5
 		Dependencies\UILayout\UILayout.MonoGame\UILayout.MonoGame.projitems*{e8c6c04f-7a30-4bef-8b01-7cb3e5c31a69}*SharedItemsImports = 5
 		Dependencies\UILayout\UILayout\UILayout.projitems*{e8c6c04f-7a30-4bef-8b01-7cb3e5c31a69}*SharedItemsImports = 5
