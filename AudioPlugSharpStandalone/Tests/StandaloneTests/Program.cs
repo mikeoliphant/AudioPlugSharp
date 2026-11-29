@@ -172,22 +172,6 @@ static class Program
 
                 if (detached)
                 {
-                    // Fullscreen and back with the settings open: they stay open in their own window (owned by the
-                    // fullscreen editor meanwhile, so above it).
-                    driver.Key(editor, KeyF11);
-                    Thread.Sleep(800);
-
-                    string fullscreenSize = driver.ScreenSize(editor);
-
-                    Check(driver.IsTopLevel(editor) && driver.Size(editor) == fullscreenSize && driver.IsTopLevel(stripWindow),
-                        $"F11 with the settings open: fullscreen, and the settings stay open (editor {driver.Size(editor)}, screen {fullscreenSize}, settings in their own window: {driver.IsTopLevel(stripWindow)})");
-
-                    driver.Key(editor, KeyF11);
-                    Thread.Sleep(800);
-
-                    Check(driver.IsChildOf(editor, top) && driver.Size(editor) == Expect(EditorWidth, EditorHeight) && driver.IsTopLevel(stripWindow),
-                        $"F11 again: the editor back in the window, the settings still open (editor {driver.Size(editor)})");
-
                     // Its close button (WM_CLOSE) puts it back below the editor.
                     driver.Close(stripWindow);
                     Thread.Sleep(600);
