@@ -235,7 +235,6 @@ namespace AudioPlugSharpUILayout
                 generatedEditor = null;
 
                 layout.RootUIElement = CreateEditorUI();
-                layout.UpdateLayout();
             }
             catch
             {

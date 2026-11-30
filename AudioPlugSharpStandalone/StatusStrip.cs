@@ -128,7 +128,6 @@ public class StatusStrip : IDisposable
             }
 
             layout.RootUIElement = root;
-            layout.UpdateLayout();
         }
         catch
         {
