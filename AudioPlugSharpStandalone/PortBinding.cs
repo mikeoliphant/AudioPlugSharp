@@ -9,7 +9,14 @@ namespace AudioPlugSharpStandalone;
 /// Connects a plugin's input or output ports to the device's channels for each block, as a DAW would hand them over: an
 /// array of channel pointers per port (<see cref="AudioIOPort.SetAudioBufferPtrs"/>). The device's channels go to the
 /// ports' channels in order: the device's first channel to the first port's first channel, and so on. Channels the
-/// device doesn't have read silence, or are written to buffers of the host's own that go nowhere.
+/// device doesn't have read silence, or are written to buffers of the host's own that go nowhere. Two exceptions for
+/// mono, as a DAW plays a mono track on a stereo pair:
+/// <list type="bullet">
+/// <item>A device with one input channel feeds it to every input channel of the plugin.</item>
+/// <item>A plugin with one output channel plays on the device's first two outputs.</item>
+/// </list>
+/// The channels are the ones chosen in the audio settings. (Choosing which plugin channel goes to which device channel
+/// would belong there too: a mapping, instead of these rules.)
 /// <list type="bullet">
 /// <item>Inputs are copied into the host's own buffers: a plugin may write to its inputs, and with JACK an input's
 /// buffer can be another program's output.</item>
@@ -25,6 +32,7 @@ internal unsafe class PortBinding : IDisposable
     readonly nuint sampleSize;
     readonly int[] firstChannel;  // the device channel of each port's first channel
     readonly int channelCount;    // all the ports' channels
+    readonly bool monoOutput;     // outputs with one channel: it also goes to the device's second output
     readonly void*** tables;      // [port][channel]: what the plugin reads or writes this block
     readonly void*** own;         // [port][channel]: the host's own buffers
 
@@ -47,6 +55,8 @@ internal unsafe class PortBinding : IDisposable
             for (int c = 0; c < count; c++)
                 own[p][c] = NativeMemory.AllocZeroed(Math.Max(maxFrames, 1u), sampleSize);
         }
+
+        monoOutput = !input && (channelCount == 1);
     }
 
     /// <summary>[audio thread] Hands the block's channels to the ports, before the plugin processes.</summary>
@@ -61,12 +71,15 @@ internal unsafe class PortBinding : IDisposable
                 void* buffer = own[p][c];
                 if (input)
                 {
-                    if (d >= deviceChannels)
+                    // A mono device input feeds every input channel
+                    int source = (deviceChannels == 1) ? 0 : d;
+
+                    if (source >= deviceChannels)
                         NativeMemory.Clear(buffer, (nuint)frames * sampleSize);
                     else if (doubles)
-                        Widen(device.Input(d), new Span<double>(buffer, frames));
+                        Widen(device.Input(source), new Span<double>(buffer, frames));
                     else
-                        device.Input(d).CopyTo(new Span<float>(buffer, frames));
+                        device.Input(source).CopyTo(new Span<float>(buffer, frames));
                 }
                 else if (!doubles && d < deviceChannels)
                 {
@@ -77,24 +90,34 @@ internal unsafe class PortBinding : IDisposable
             ports[p].SetCurrentBufferSize((uint)frames);
             ports[p].SetAudioBufferPtrs((IntPtr)tables[p]);
         }
-        // The device's outputs beyond the plugin's are silent.
+        // The device's outputs beyond the plugin's are silent (a mono output's second one is written in Finish).
         if (!input)
-            for (int d = channelCount; d < deviceChannels; d++)
+            for (int d = monoOutput ? 2 : channelCount; d < deviceChannels; d++)
                 device.Output(d).Clear();
     }
 
-    /// <summary>[audio thread] After the plugin processed: a 64-bit plugin's outputs go to the device.</summary>
+    /// <summary>
+    /// [audio thread] After the plugin processed: a 64-bit plugin's outputs go to the device, and a mono output to the
+    /// device's second output as well.
+    /// </summary>
     public void Finish(in AudioBuffers device, int frames)
     {
-        if (input || !doubles)
+        if (input)
             return;
-        for (int p = 0; p < ports.Length; p++)
-            for (int c = 0; c < ports[p].NumChannels; c++)
-            {
-                int d = firstChannel[p] + c;
-                if (d < device.OutputCount)
-                    Narrow(new ReadOnlySpan<double>(own[p][c], frames), device.Output(d));
-            }
+
+        if (doubles)
+        {
+            for (int p = 0; p < ports.Length; p++)
+                for (int c = 0; c < ports[p].NumChannels; c++)
+                {
+                    int d = firstChannel[p] + c;
+                    if (d < device.OutputCount)
+                        Narrow(new ReadOnlySpan<double>(own[p][c], frames), device.Output(d));
+                }
+        }
+
+        if (monoOutput && (device.OutputCount >= 2))
+            device.Output(0).CopyTo(device.Output(1));
     }
 
     static void Widen(ReadOnlySpan<float> from, Span<double> to)

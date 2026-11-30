@@ -73,6 +73,8 @@ AudioPlugSharpStandalone/bin/Release/net10.0/AudioPlugSharpStandalone path/to/My
 
 Audio goes through ASIO (Windows), ALSA (Linux) or JACK (where it is installed). Click **Audio** in the status bar to choose the driver, device, channels, sample rate and buffer size, and to test them with a tone or by looping the inputs back. Your choices and the plugin's state are saved, in a folder named after the plugin in your application data folder.
 
+Your plugin's channels go to the chosen channels in order. A mono plugin plays on the first two outputs, and a single input channel feeds all of your plugin's inputs.
+
 Options:
 
 - **--save-folder <folder>** - keep the plugin's state and audio settings somewhere else
