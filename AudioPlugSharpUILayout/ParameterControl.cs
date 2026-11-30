@@ -8,11 +8,11 @@ namespace AudioPlugSharpUILayout;
 /// A parameter's control as a plugin editor shows it: the parameter's name above a value control (<see cref="Knob"/>,
 /// <see cref="ValueSlider"/>, <see cref="LampSwitch"/>, <see cref="ChoiceDropDown"/>, or any
 /// <see cref="IValueControl"/>; a stepped parameter's control snaps to its steps), with its formatted value
-/// popping in over the control while the user changes it (<see cref="ValuePopup"/>). Binds the control to the
-/// parameter: each user edit is one edit gesture (BeginEdit/EndEdit) setting the normalized edit value, and
-/// <see cref="Update"/> (call it each frame, for example in EditorUpdate) makes the control follow the parameter's edit
-/// value (host automation; the popup shows only for the user's edits). Depends only on the parameter, so any
-/// plugin's parameters can be shown this way (for example an editor generated from them).
+/// popping in up and to the left of the control while the user changes it (<see cref="ValuePopup"/>). Binds the
+/// control to the parameter: each user edit is one edit gesture (BeginEdit/EndEdit) setting the normalized edit
+/// value, and <see cref="Update"/> (call it each frame, for example in EditorUpdate) makes the control follow the
+/// parameter's edit value (host automation; the popup shows only for the user's edits). Depends only on the
+/// parameter, so any plugin's parameters can be shown this way (for example an editor generated from them).
 /// </summary>
 public class ParameterControl : VerticalStack
 {
@@ -115,15 +115,17 @@ public class ParameterControl : VerticalStack
         };
         Children.Add(nameText);
 
-        // The popup over the control, centered on it (it may be wider than the control); the area takes the
-        // control's size, so the popup showing doesn't change the layout
-        area = new ControlArea(controlElement)
+        // The popup up and to the left of the control (ValuePopup.PlaceBy); the area takes the control's size, so the
+        // popup showing doesn't change the layout
+        popup = new ValuePopup();
+
+        area = new ControlArea(controlElement, popup)
         {
             HorizontalAlignment = EHorizontalAlignment.Stretch,
             VerticalAlignment = EVerticalAlignment.Stretch
         };
         area.Children.Add(controlElement);
-        area.Children.Add(popup = new ValuePopup());
+        area.Children.Add(popup);
         Children.Add(area);
 
         control.StepCount = parameter.StepCount;
@@ -183,7 +185,7 @@ public class ParameterControl : VerticalStack
         }
     }
 
-    /// <summary>Whether the value pops in over the control while the user changes it (default true; not for a
+    /// <summary>Whether the value pops in by the control while the user changes it (default true; not for a
     /// switch, whose lamp shows its value).</summary>
     public bool ShowValuePopup { get; set; } = true;
 
@@ -245,14 +247,25 @@ public class ParameterControl : VerticalStack
         area.UpdateContentLayout();
     }
 
-    // A Dock sized by its control alone (the popup over it doesn't count), at least MinHeight and MinHeightImage high
+    // A Dock sized by its control alone (the popup by it doesn't count), at least MinHeight and MinHeightImage high,
+    // placing the popup by the control
     class ControlArea : Dock
     {
         UIElement control;
+        ValuePopup popup;
 
-        public ControlArea(UIElement control)
+        public ControlArea(UIElement control, ValuePopup popup)
         {
             this.control = control;
+            this.popup = popup;
+        }
+
+        public override void UpdateContentLayout()
+        {
+            base.UpdateContentLayout();
+
+            if (popup.Visible)
+                popup.PlaceBy(control.LayoutBounds, this);
         }
 
         public float MinHeight { get; set; }

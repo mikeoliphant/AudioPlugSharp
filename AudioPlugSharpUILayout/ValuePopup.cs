@@ -5,12 +5,12 @@ using UILayout;
 namespace AudioPlugSharpUILayout;
 
 /// <summary>
-/// A value that pops in over a control while it changes (from SpiceForge's ParameterValueDisplay): the text of
-/// <see cref="Text"/> in a tight <see cref="Frame"/>, translucent (<see cref="Opacity"/>) so the control shows through.
-/// Shown by <see cref="Show"/>, held for <see cref="HoldSeconds"/> after the last call and then faded out over
-/// <see cref="FadeSeconds"/>. Call <see cref="Update"/> each frame. Its size follows the text, so the element holding
-/// it lays it out again after <see cref="Show"/> (UpdateContentLayout; as <see cref="ParameterControl"/> does).
-/// Doesn't allocate.
+/// A value that pops in by a control while it changes (from SpiceForge's and Stompbox's ParameterValueDisplay): the
+/// text of <see cref="Text"/> in a tight <see cref="Frame"/>, translucent (<see cref="Opacity"/>), up and to the left
+/// of the control so the control stays in view (<see cref="PlaceBy"/>). Shown by <see cref="Show"/>, held for
+/// <see cref="HoldSeconds"/> after the last call and then faded out over <see cref="FadeSeconds"/>. Call
+/// <see cref="Update"/> each frame. Its size follows the text, so the element holding it places it again after
+/// <see cref="Show"/> (as <see cref="ParameterControl"/> does). Doesn't allocate.
 /// </summary>
 public class ValuePopup : Frame
 {
@@ -28,8 +28,9 @@ public class ValuePopup : Frame
 
         text = (PopupText)Content;
 
-        HorizontalAlignment = EHorizontalAlignment.Center;
-        VerticalAlignment = EVerticalAlignment.Center;
+        // Placed by PlaceBy
+        HorizontalAlignment = EHorizontalAlignment.Absolute;
+        VerticalAlignment = EVerticalAlignment.Absolute;
 
         fillColor = theme.Surface;
         borderColor = theme.Border;
@@ -63,6 +64,24 @@ public class ValuePopup : Frame
             Visible = true;
 
         SetStrength(1);
+    }
+
+    /// <summary>
+    /// Places the popup up and to the left of a control (its bounds): the text ends at the control's top-left corner,
+    /// so only the frame's edge overlaps the control. Kept inside the layout. Call it after laying out the control, from
+    /// the element holding the popup (<paramref name="parent"/>), and again after <see cref="Show"/>.
+    /// </summary>
+    public void PlaceBy(in RectF controlBounds, UIElement parent)
+    {
+        text.GetSize(out float textWidth, out float textHeight);
+        GetSize(out float width, out float height);
+
+        RectF layoutBounds = Layout.Current.Bounds;
+
+        float left = Math.Max(Math.Min(controlBounds.Left - textWidth, layoutBounds.Right - width), layoutBounds.Left);
+        float top = Math.Max(Math.Min(controlBounds.Top - textHeight, layoutBounds.Bottom - height), layoutBounds.Top);
+
+        SetBounds(new RectF(left, top, 0, 0), parent);
     }
 
     /// <summary>Hides it at once.</summary>
