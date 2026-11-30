@@ -79,8 +79,4 @@ public class LampSwitch : Button, IValueControl
             offLamp.Color = value;
         }
     }
-
-    public void Update()
-    {
-    }
 }

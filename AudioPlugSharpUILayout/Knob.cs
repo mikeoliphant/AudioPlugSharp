@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using UILayout;
 
 namespace AudioPlugSharpUILayout;
@@ -132,19 +133,48 @@ public class Knob : Dock, IValueControl
     }
 
     /// <summary>The ring's color, and its color on hover and while editing.</summary>
-    public UIColor RingColor { get; set; }
-    public UIColor ActiveRingColor { get; set; }
-
-    public void Update()
+    public UIColor RingColor
     {
-        UIColor ringColor = (IsEditing || IsMouseOver) ? ActiveRingColor : RingColor;
+        get { return ringColor; }
 
-        if (ring.Color == ringColor)
+        set
+        {
+            ringColor = value;
+
+            UpdateColors();
+        }
+    }
+
+    public UIColor ActiveRingColor
+    {
+        get { return activeRingColor; }
+
+        set
+        {
+            activeRingColor = value;
+
+            UpdateColors();
+        }
+    }
+
+    UIColor ringColor;
+    UIColor activeRingColor;
+
+    // The ring for the mouse over it or not
+    public override void HandleMouseOverChanged(bool isOver, in Vector2 lastPosition, in Vector2 position)
+    {
+        UpdateColors();
+    }
+
+    // Shows hover and editing (the ring's color): called as they change, and as the colors are set. A changed color
+    // makes the ring dirty.
+    void UpdateColors()
+    {
+        // The colors are set as it's built, before the ring exists
+        if (ring == null)
             return;
 
-        ring.Color = ringColor;
-
-        Layout.Current.AddDirtyRect(ContentBounds);
+        ring.Color = (IsEditing || IsMouseOver) ? activeRingColor : ringColor;
     }
 
     // A value from the user, reported if it changed
@@ -169,6 +199,8 @@ public class Knob : Dock, IValueControl
                 CaptureTouch(touch);
 
                 IsEditing = true;
+
+                UpdateColors();
 
                 anchorPosition = touch.Position.Y;
                 anchorValue = value;
@@ -209,6 +241,8 @@ public class Knob : Dock, IValueControl
                         Change(DefaultValue);
 
                     IsEditing = false;
+
+                    UpdateColors();
 
                     ReleaseTouch();
 

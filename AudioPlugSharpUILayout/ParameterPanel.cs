@@ -151,8 +151,7 @@ public class ParameterPanel : Dock
     }
 
     /// <summary>
-    /// Follows the parameters' values (host automation), shows hover and fades value popups. Call each frame. Doesn't
-    /// allocate.
+    /// Follows the parameters' values (host automation) and fades value popups. Call each frame. Doesn't allocate.
     /// </summary>
     public void Update()
     {

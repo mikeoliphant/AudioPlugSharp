@@ -223,8 +223,7 @@ namespace UILayoutExample
         }
 
         /// <summary>
-        /// Host -> editor: the controls follow their parameters' edit values (the host may automate them), and show
-        /// hover
+        /// Host -> editor: the controls follow their parameters' edit values (the host may automate them)
         /// </summary>
         void SyncControls()
         {

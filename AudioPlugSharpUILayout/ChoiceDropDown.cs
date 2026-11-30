@@ -56,9 +56,4 @@ public class ChoiceDropDown : DropDown<int>, IValueControl
     public Action EditStarted { get; set; }
     public Action ValueChanged { get; set; }
     public Action EditEnded { get; set; }
-
-    /// <summary>Nothing to do: the drop-down shows hover itself.</summary>
-    public void Update()
-    {
-    }
 }

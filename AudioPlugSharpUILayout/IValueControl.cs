@@ -29,7 +29,4 @@ public interface IValueControl
     Action EditStarted { get; set; }
     Action ValueChanged { get; set; }
     Action EditEnded { get; set; }
-
-    /// <summary>Call each frame: shows hover. Doesn't allocate.</summary>
-    void Update();
 }

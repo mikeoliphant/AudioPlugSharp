@@ -218,13 +218,11 @@ public class ParameterControl : VerticalStack
     }
 
     /// <summary>
-    /// Follows the parameter's edit value (host automation), shows hover, and fades the value popup. Call each
-    /// frame. Doesn't allocate, unless the parameter formats its values only as strings.
+    /// Follows the parameter's edit value (host automation) and fades the value popup. Call each frame. Doesn't
+    /// allocate, unless the parameter formats its values only as strings.
     /// </summary>
     public void Update()
     {
-        control.Update();
-
         if (!control.IsEditing)
             control.Value = parameter.NormalizedEditValue;
 
