@@ -214,10 +214,10 @@ public class StatusStrip : IDisposable
 
     /// <summary>Moves the strip's window out of the main window into one of its own, titled <paramref name="title"/>,
     /// its client area <paramref name="width"/> x <paramref name="height"/> pixels with its top left at (x, y) pixels
-    /// from its owner's client area's (moved onto the screen if it doesn't fit there). Its owner is the main window, or
-    /// <paramref name="owner"/> (the editor's window while it's fullscreen). The user can make it bigger (the panel's
-    /// lists grow), not smaller. Returns false where windows can't detach.</summary>
-    public bool Detach(string title, int x, int y, int width, int height, NativeWindow? owner = null)
+    /// from the main window's client area's (moved onto the screen if it doesn't fit there), owned by the main window.
+    /// The user can make it bigger (the panel's lists grow), not smaller. Returns false where windows can't
+    /// detach.</summary>
+    public bool Detach(string title, int x, int y, int width, int height)
     {
         width = Math.Max(width, 1);
         height = Math.Max(height, 1);
@@ -229,7 +229,7 @@ public class StatusStrip : IDisposable
         // so its first frame is already laid out so.
         ShowAudioButton(false);
 
-        if (!window.Detach(title, x, y, width, height, owner))
+        if (!window.Detach(title, x, y, width, height))
         {
             ShowAudioButton(true);
 
