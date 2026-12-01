@@ -67,7 +67,7 @@ DAWs show stepped parameters as steps and choices by name, in their own controls
 - **ParameterControl.For(parameter)**: the control that suits the parameter, as the automatic editor uses: a switch, a drop-down or a knob.
 - **ParameterControl.Knob**, **Slider** (horizontal or vertical), **Switch** and **Choice**: a particular control.
 
-Call each control's **Update()** in **EditorUpdate**, so it follows the DAW's changes to its parameter (automation). Knobs and sliders also take the mouse wheel, Shift for fine adjustment, and a double-click for the default value.
+Call each control's **Update()** in **EditorUpdate**, so it follows the DAW's changes to its parameter (automation). Knobs and sliders also take the mouse wheel and the arrow keys while the mouse is over them, Shift or Ctrl for fine adjustment, and a double-click for the default value.
 
 **ParameterPanel** is the automatic editor's grid of controls, which you can also put in an editor of your own. Call its **Update()** in **EditorUpdate** too.
 

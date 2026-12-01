@@ -7,7 +7,8 @@ namespace AudioPlugSharpUILayout;
 /// <summary>
 /// A knob for a value from 0 to 1 (<see cref="IValueControl"/>; <see cref="ParameterControl"/> binds one to a
 /// parameter). Drag up to raise it and down to lower it (<see cref="DragRange"/> units for the whole range), or turn
-/// the mouse wheel over it; hold Shift for fine adjustment (<see cref="ControlInput"/>); double-click for the default.
+/// the mouse wheel or press the arrow keys over it; hold Shift or Ctrl for fine adjustment
+/// (<see cref="ControlInput"/>); double-click for the default.
 /// Its images (<see cref="AudioTextures"/>) are a soft shadow, a body with a soft light on top, a ring and a pointer turned
 /// over a 270-degree sweep, tinted from the layout's theme; the ring takes the accent color on hover and while editing.
 /// </summary>
@@ -216,7 +217,7 @@ public class Knob : Dock, IValueControl
                 {
                     bool fine = ControlInput.IsFine;
 
-                    // Shift pressed or released mid-drag: go on from here at the new speed
+                    // Fine pressed or released mid-drag: go on from here at the new speed
                     if (fine != anchorFine)
                     {
                         anchorPosition = touch.Position.Y;
@@ -257,9 +258,29 @@ public class Knob : Dock, IValueControl
 
     public override bool HandleMouseWheel(int delta)
     {
-        if (IsEditing)
-            return true;
+        if (!IsEditing)
+            Step(delta);
 
+        return true;
+    }
+
+    // The arrow keys while hovered, as wheel notches
+    public override bool HandleMouseOverInput(InputManager inputManager)
+    {
+        int notches = ControlInput.KeyNotches(inputManager);
+
+        if (notches == 0)
+            return false;
+
+        if (!IsEditing)
+            Step(notches * 120);
+
+        return true;
+    }
+
+    // A wheel or key change, as one edit
+    void Step(int delta)
+    {
         if (EditStarted != null)
             EditStarted();
 
@@ -267,7 +288,5 @@ public class Knob : Dock, IValueControl
 
         if (EditEnded != null)
             EditEnded();
-
-        return true;
     }
 }
