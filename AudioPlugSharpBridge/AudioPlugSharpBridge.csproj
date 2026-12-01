@@ -115,8 +115,9 @@
   </Target>
 
   <ItemGroup>
-    <!-- The public plugin API; shipped next to the bridge and shared by all plugin instances. -->
-    <ProjectReference Include="../AudioPlugSharp/AudioPlugSharp.csproj" />
+    <!-- The public plugin API; shipped next to the bridge and shared by all plugin instances. Its content files aren't
+         private (the default makes them so), so its licenses reach plugins that reference only the bridge package. -->
+    <ProjectReference Include="../AudioPlugSharp/AudioPlugSharp.csproj" PrivateAssets="analyzers;build" />
     <InternalsVisibleTo Include="AudioPlugSharpBridgeTests" />
   </ItemGroup>
 

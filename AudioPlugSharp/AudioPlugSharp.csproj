@@ -30,4 +30,18 @@
 	<ItemGroup>
 		<None Include="..\README.md" Pack="true" PackagePath="\" />
 	</ItemGroup>
+
+	<!--
+		AudioPlugSharp's license and third-party notices (the CLAP and VST3 adapters), in licenses/AudioPlugSharp/ in the
+		output of every project built with AudioPlugSharp, so plugin bundles and apps ship them: copied through project
+		references, and from the package as content files. Also in the package's root.
+	-->
+	<ItemGroup>
+		<None Include="..\LICENSE" Link="licenses\AudioPlugSharp\LICENSE" CopyToOutputDirectory="PreserveNewest"
+			Pack="true" PackagePath="/;contentFiles/any/any/licenses/AudioPlugSharp/"
+			BuildAction="None" PackageCopyToOutput="true" />
+		<None Include="..\THIRD-PARTY-NOTICES.txt" Link="licenses\AudioPlugSharp\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest"
+			Pack="true" PackagePath="/;contentFiles/any/any/licenses/AudioPlugSharp/"
+			BuildAction="None" PackageCopyToOutput="true" />
+	</ItemGroup>
 </Project>
