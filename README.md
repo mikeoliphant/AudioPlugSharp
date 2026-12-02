@@ -32,6 +32,9 @@ The plugin is created for the platform you build on. To create Linux plugins on 
 ## Plugin ID
 Set **PluginID** in your plugin's constructor to a unique name such as **com.mycompany.myplugin**. DAW projects find your plugin by it, so never change it once you have released the plugin.
 
+## Latency
+If your plugin delays the sound, set **LatencySamples** in **InitializeProcessing**, so DAWs can compensate for it. You can change it later (but not from **Process**): the DAW then restarts your plugin's processing. While bypassed, the plugin should still delay the sound by that much.
+
 ## Requirements
 Plugins need the .NET 10 runtime (or newer) to be installed. On Windows, install the **.NET Desktop Runtime**, which also covers WPF.
 

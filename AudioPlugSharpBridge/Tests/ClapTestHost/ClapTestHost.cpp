@@ -75,6 +75,8 @@ struct TestHost {
     const std::thread::id mainThread = std::this_thread::get_id();
     std::atomic<int> offThreadFlushes{0};
     std::atomic<bool> callbackRequested{false};
+    std::atomic<int> restartRequests{0};
+    int latencyChanges = 0;
     // gui: the plugin's resize requests (it asks after a scale change).
     int resizeRequests = 0;
     uint32_t requestedWidth = 0, requestedHeight = 0;
@@ -101,12 +103,13 @@ struct TestHost {
             if (!std::strcmp(id, CLAP_EXT_STATE)) return &kState;
             if (!std::strcmp(id, CLAP_EXT_TIMER_SUPPORT)) return &kTimer;
             if (!std::strcmp(id, CLAP_EXT_GUI)) return &kGui;
+            if (!std::strcmp(id, CLAP_EXT_LATENCY)) return &kLatency;
 #ifndef _WIN32
             if (!std::strcmp(id, CLAP_EXT_POSIX_FD_SUPPORT)) return &kFd;
 #endif
             return nullptr;
         };
-        host.request_restart = [](const clap_host_t*) {};
+        host.request_restart = [](const clap_host_t* h) { self(h)->restartRequests++; };
         host.request_process = [](const clap_host_t*) {};
         host.request_callback = [](const clap_host_t* h) { self(h)->callbackRequested = true; };
     }
@@ -124,6 +127,8 @@ struct TestHost {
         if (std::this_thread::get_id() != self(h)->mainThread) self(h)->offThreadFlushes++;
     }
     static void markDirty(const clap_host_t* h) { self(h)->dirtyMarks++; }
+
+    static void latencyChanged(const clap_host_t* h) { self(h)->latencyChanges++; }
 
     static void resizeHintsChanged(const clap_host_t*) {}
     static bool requestResize(const clap_host_t* h, uint32_t width, uint32_t height) {
@@ -194,10 +199,12 @@ struct TestHost {
     static const clap_host_timer_support_t kTimer;
     static const clap_host_posix_fd_support_t kFd;
     static const clap_host_gui_t kGui;
+    static const clap_host_latency_t kLatency;
 };
 
 const clap_host_log_t TestHost::kLog{&TestHost::log};
 const clap_host_params_t TestHost::kParams{&TestHost::rescan, &TestHost::clear, &TestHost::requestFlush};
+const clap_host_latency_t TestHost::kLatency{&TestHost::latencyChanged};
 const clap_host_state_t TestHost::kState{&TestHost::markDirty};
 const clap_host_timer_support_t TestHost::kTimer{&TestHost::registerTimer, &TestHost::unregisterTimer};
 const clap_host_posix_fd_support_t TestHost::kFd{&TestHost::registerFd, &TestHost::modifyFd, &TestHost::unregisterFd};
@@ -505,6 +512,28 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
         double v = -1;
         params->get_value(plugin, infos[0].id, &v);
         check(std::fabs(v - 0.75) < 1e-9, "get_value follows a flush while active");
+    }
+
+    // UILayout Test reports a latency by its Mode: 64, 128 or 256 samples. A change while active asks for a restart,
+    // and counts once reactivated.
+    if (std::strcmp(desc->name, "UILayout Test") == 0 && paramCount == 2) {
+        const auto* latency = static_cast<const clap_plugin_latency_t*>(plugin->get_extension(plugin, CLAP_EXT_LATENCY));
+        check(latency && latency->get(plugin) == 64 && host.latencyChanges == 1 && host.restartRequests == 0,
+              "the latency is reported as the plugin activates");
+        auto setMode = [&](double value) {
+            in.add(paramEvent(0, infos[1].id, value));
+            run(1);
+            if (host.callbackRequested.exchange(false)) plugin->on_main_thread(plugin);
+        };
+        if (latency) {
+            setMode(2);
+            check(host.restartRequests == 1 && latency->get(plugin) == 64, "a change while active asks for a restart");
+            plugin->stop_processing(plugin);
+            plugin->deactivate(plugin);
+            check(plugin->activate(plugin, rate, 32, frames) && plugin->start_processing(plugin) &&
+                  latency->get(plugin) == 256 && host.latencyChanges == 2, "the restart reports the new latency");
+            setMode(0);
+        }
     }
 
     plugin->stop_processing(plugin);

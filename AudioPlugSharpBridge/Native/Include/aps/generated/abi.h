@@ -259,6 +259,9 @@ typedef struct aps_plugin_api {
 
     /* [main] [optional] The UI scale the editor draws at for the host's or the OS's scale (an editor can round it, for example to the densities its images come in). The adapter sizes the window with it and passes it to OpenEditor and SetEditorScale. Callable while the editor is closed. */
     aps_result (APS_CALL *get_editor_scale)(void* self, double scale, double* out_value);
+
+    /* [main] [optional] The plugin's latency in samples. Known once SetupProcessing has been called. */
+    aps_result (APS_CALL *get_latency)(void* self, uint32_t* out_value);
 } aps_plugin_api;
 
 /* Services of the native adapter. Implemented natively, called from C#. */
@@ -288,6 +291,9 @@ typedef struct aps_host_api {
 
     /* [main] [optional] Move the open editor's window out of the host's window into a borderless window covering its monitor (true), or back (false). The adapter resizes the editor to match (SetEditorSize), and keeps reporting the windowed size to the host. Returns whether the editor is fullscreen afterwards. */
     aps_result (APS_CALL *set_editor_fullscreen)(void* ctx, uint8_t fullscreen, uint8_t* out_value);
+
+    /* [main] [optional] The plugin's latency (GetLatency) changed: while it is active, the host restarts it. */
+    aps_result (APS_CALL *latency_changed)(void* ctx);
 } aps_host_api;
 
 /* Layout checks: these values were computed by the generator and are verified on the C# side too. */
@@ -364,7 +370,7 @@ APS_ABI_ASSERT(offsetof(aps_process_data, num_output_events) == 56, "aps_process
 APS_ABI_ASSERT(offsetof(aps_process_data, transport_flags) == 60, "aps_process_data.transport_flags offset");
 APS_ABI_ASSERT(offsetof(aps_process_data, project_sample) == 64, "aps_process_data.project_sample offset");
 APS_ABI_ASSERT(offsetof(aps_process_data, tempo) == 72, "aps_process_data.tempo offset");
-APS_ABI_ASSERT(sizeof(aps_plugin_api) == 200, "aps_plugin_api size");
+APS_ABI_ASSERT(sizeof(aps_plugin_api) == 208, "aps_plugin_api size");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, struct_size) == 0, "aps_plugin_api.struct_size offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, abi_version) == 4, "aps_plugin_api.abi_version offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, self) == 8, "aps_plugin_api.self offset");
@@ -391,7 +397,8 @@ APS_ABI_ASSERT(offsetof(aps_plugin_api, close_editor) == 168, "aps_plugin_api.cl
 APS_ABI_ASSERT(offsetof(aps_plugin_api, get_midi_controller_param) == 176, "aps_plugin_api.get_midi_controller_param offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, set_editor_scale) == 184, "aps_plugin_api.set_editor_scale offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, get_editor_scale) == 192, "aps_plugin_api.get_editor_scale offset");
-APS_ABI_ASSERT(sizeof(aps_host_api) == 72, "aps_host_api size");
+APS_ABI_ASSERT(offsetof(aps_plugin_api, get_latency) == 200, "aps_plugin_api.get_latency offset");
+APS_ABI_ASSERT(sizeof(aps_host_api) == 80, "aps_host_api size");
 APS_ABI_ASSERT(offsetof(aps_host_api, struct_size) == 0, "aps_host_api.struct_size offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, abi_version) == 4, "aps_host_api.abi_version offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, ctx) == 8, "aps_host_api.ctx offset");
@@ -402,6 +409,7 @@ APS_ABI_ASSERT(offsetof(aps_host_api, perform_edit) == 40, "aps_host_api.perform
 APS_ABI_ASSERT(offsetof(aps_host_api, end_edit) == 48, "aps_host_api.end_edit offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, set_editor_cursor_visible) == 56, "aps_host_api.set_editor_cursor_visible offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, set_editor_fullscreen) == 64, "aps_host_api.set_editor_fullscreen offset");
+APS_ABI_ASSERT(offsetof(aps_host_api, latency_changed) == 72, "aps_host_api.latency_changed offset");
 
 #ifdef __cplusplus
 }

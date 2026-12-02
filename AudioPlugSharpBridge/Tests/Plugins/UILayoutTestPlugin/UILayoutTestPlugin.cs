@@ -25,6 +25,7 @@ namespace UILayoutTestPlugin
         FloatAudioIOPort input;
         FloatAudioIOPort output;
         AudioPluginParameter gain;
+        ChoiceParameter mode;
 
         // Output peak, written by the audio thread (as float bits) and read by the editor
         int peakBits;
@@ -48,7 +49,7 @@ namespace UILayoutTestPlugin
             PluginCategory = "Fx";
             PluginVersion = "1.0.0";
 
-            // Unique 64bit ID for the plugin
+            // Unique number for the plugin
             LegacyPluginID = 0x847DD79E40ABF22B; // the ids from before 0.8.0
 
             // For the MIDI volume mapping (Initialize)
@@ -79,12 +80,31 @@ namespace UILayoutTestPlugin
             AddMidiControllerMapping(gain, 7);
 
             // A list of choices (unused by the DSP): the test hosts check that it reaches them as stepped, with names
-            AddParameter(new ChoiceParameter
+            AddParameter(mode = new ChoiceParameter
             {
                 ID = "mode",
                 Name = "Mode",
                 Choices = new[] { "Clean", "Crunch", "Lead" },
             });
+
+            // It also sets the latency the plugin reports (the sound isn't delayed): 64, 128 or 256 samples
+            mode.PropertyChanged += (sender, e) =>
+            {
+                if (e.PropertyName == nameof(AudioPluginParameter.EditValue))
+                    UpdateLatency();
+            };
+        }
+
+        public override void InitializeProcessing()
+        {
+            base.InitializeProcessing();
+
+            UpdateLatency();
+        }
+
+        void UpdateLatency()
+        {
+            LatencySamples = 64u << (int)mode.EditValue;
         }
 
         // ---- audio thread ----

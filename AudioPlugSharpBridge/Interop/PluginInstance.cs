@@ -152,6 +152,8 @@ internal sealed unsafe class PluginInstance : IPluginContract, IAbiErrorHandler,
         WarmUp();
     }
 
+    public uint GetLatency() => _processor.LatencySamples;
+
     public void SetActive(bool active)
     {
         if (active == _isActive) return;

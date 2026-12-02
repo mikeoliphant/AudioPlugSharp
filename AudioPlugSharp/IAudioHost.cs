@@ -28,6 +28,14 @@ namespace AudioPlugSharp
         void PerformEdit(int parameter, double normalizedValue);
         void EndEdit(int parameter);
 
+        /// <summary>
+        /// The plugin's latency changed (<see cref="IAudioPluginProcessor.LatencySamples"/>; AudioPluginBase calls this).
+        /// Not from the audio thread. Hosts that don't compensate for latency ignore it.
+        /// </summary>
+        void LatencyChanged()
+        {
+        }
+
         // Editor window services, for editors drawn into the window the host side provides (IAudioPluginEditor).
         // They may be called from any thread (for example an editor's own render thread); the host side applies
         // them on its UI thread, so the effect can come a frame later. Hosts that don't support them ignore them.

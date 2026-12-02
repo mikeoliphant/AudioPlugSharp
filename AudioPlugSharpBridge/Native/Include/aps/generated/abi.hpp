@@ -301,6 +301,7 @@ public:
     bool supportsGetMidiControllerParam() const noexcept { return api_.get_midi_controller_param != nullptr; }
     bool supportsSetEditorScale() const noexcept { return api_.set_editor_scale != nullptr; }
     bool supportsGetEditorScale() const noexcept { return api_.get_editor_scale != nullptr; }
+    bool supportsGetLatency() const noexcept { return api_.get_latency != nullptr; }
 
     // [main] Static description of the plugin.
     Result<PluginInfo> getInfo() const
@@ -498,6 +499,17 @@ public:
         return r;
     }
 
+    // [main] The plugin's latency in samples. Known once SetupProcessing has been called.
+    Result<uint32_t> getLatency() const
+    {
+        if (api_.get_latency == nullptr) return Result<uint32_t>{APS_NOT_SUPPORTED};
+        uint32_t out{};
+        Result<uint32_t> r;
+        r.code = api_.get_latency(api_.self, &out);
+        if (r.code == APS_OK) r.value = out;
+        return r;
+    }
+
 private:
     aps_plugin_api api_{};
 };
@@ -529,6 +541,9 @@ public:
 
     // [main] [optional] Move the open editor's window out of the host's window into a borderless window covering its monitor (true), or back (false). The adapter resizes the editor to match (SetEditorSize), and keeps reporting the windowed size to the host. Returns whether the editor is fullscreen afterwards.
     virtual bool setEditorFullscreen(bool fullscreen) { (void)fullscreen; throw NotSupported{}; }
+
+    // [main] [optional] The plugin's latency (GetLatency) changed: while it is active, the host restarts it.
+    virtual void latencyChanged() { throw NotSupported{}; }
 };
 
 namespace detail
@@ -614,6 +629,17 @@ namespace detail
             catch (const NotSupported&) { return APS_NOT_SUPPORTED; }
             catch (...) { return APS_EXCEPTION; }
         }
+        static aps_result APS_CALL latencyChanged(void* ctx) noexcept
+        {
+            try
+            {
+                auto& impl = *static_cast<HostApi*>(ctx);
+                impl.latencyChanged();
+                return APS_OK;
+            }
+            catch (const NotSupported&) { return APS_NOT_SUPPORTED; }
+            catch (...) { return APS_EXCEPTION; }
+        }
     };
 }
 
@@ -630,6 +656,7 @@ inline aps_host_api makeHostApi(HostApi& impl) noexcept
     api.end_edit = &detail::HostApiThunks::endEdit;
     api.set_editor_cursor_visible = &detail::HostApiThunks::setEditorCursorVisible;
     api.set_editor_fullscreen = &detail::HostApiThunks::setEditorFullscreen;
+    api.latency_changed = &detail::HostApiThunks::latencyChanged;
     return api;
 }
 

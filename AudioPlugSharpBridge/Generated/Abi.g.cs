@@ -219,6 +219,7 @@ internal unsafe struct PluginApiVTable
     public delegate* unmanaged<void*, uint, int*, int> GetMidiControllerParam;
     public delegate* unmanaged<void*, double, int> SetEditorScale;
     public delegate* unmanaged<void*, double, double*, int> GetEditorScale;
+    public delegate* unmanaged<void*, uint*, int> GetLatency;
 }
 
 /// <summary>Mirror of aps_host_api.</summary>
@@ -235,6 +236,7 @@ internal unsafe struct HostApiVTable
     public delegate* unmanaged<void*, uint, int> EndEdit;
     public delegate* unmanaged<void*, byte, int> SetEditorCursorVisible;
     public delegate* unmanaged<void*, byte, byte*, int> SetEditorFullscreen;
+    public delegate* unmanaged<void*, int> LatencyChanged;
 }
 
 /// <summary>Checks the C# layouts against the generator's C layout. Returns an error message, or null.</summary>
@@ -340,7 +342,7 @@ internal static unsafe class AbiLayout
             if ((byte*)&v.ProjectSample - (byte*)&v != 64) return "aps_process_data.ProjectSample: offset mismatch (expected 64)";
             if ((byte*)&v.Tempo - (byte*)&v != 72) return "aps_process_data.Tempo: offset mismatch (expected 72)";
         }
-        if (sizeof(PluginApiVTable) != 200) return $"aps_plugin_api: size {sizeof(PluginApiVTable)}, expected 200";
+        if (sizeof(PluginApiVTable) != 208) return $"aps_plugin_api: size {sizeof(PluginApiVTable)}, expected 208";
         {
             PluginApiVTable v = default;
             if ((byte*)&v.StructSize - (byte*)&v != 0) return "aps_plugin_api.StructSize: offset mismatch (expected 0)";
@@ -369,8 +371,9 @@ internal static unsafe class AbiLayout
             if ((byte*)&v.GetMidiControllerParam - (byte*)&v != 176) return "aps_plugin_api.GetMidiControllerParam: offset mismatch (expected 176)";
             if ((byte*)&v.SetEditorScale - (byte*)&v != 184) return "aps_plugin_api.SetEditorScale: offset mismatch (expected 184)";
             if ((byte*)&v.GetEditorScale - (byte*)&v != 192) return "aps_plugin_api.GetEditorScale: offset mismatch (expected 192)";
+            if ((byte*)&v.GetLatency - (byte*)&v != 200) return "aps_plugin_api.GetLatency: offset mismatch (expected 200)";
         }
-        if (sizeof(HostApiVTable) != 72) return $"aps_host_api: size {sizeof(HostApiVTable)}, expected 72";
+        if (sizeof(HostApiVTable) != 80) return $"aps_host_api: size {sizeof(HostApiVTable)}, expected 80";
         {
             HostApiVTable v = default;
             if ((byte*)&v.StructSize - (byte*)&v != 0) return "aps_host_api.StructSize: offset mismatch (expected 0)";
@@ -383,6 +386,7 @@ internal static unsafe class AbiLayout
             if ((byte*)&v.EndEdit - (byte*)&v != 48) return "aps_host_api.EndEdit: offset mismatch (expected 48)";
             if ((byte*)&v.SetEditorCursorVisible - (byte*)&v != 56) return "aps_host_api.SetEditorCursorVisible: offset mismatch (expected 56)";
             if ((byte*)&v.SetEditorFullscreen - (byte*)&v != 64) return "aps_host_api.SetEditorFullscreen: offset mismatch (expected 64)";
+            if ((byte*)&v.LatencyChanged - (byte*)&v != 72) return "aps_host_api.LatencyChanged: offset mismatch (expected 72)";
         }
         return null;
     }

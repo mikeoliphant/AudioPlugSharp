@@ -289,6 +289,7 @@ internal sealed unsafe class ManagedHost : IAudioHost
         if (cursor != NoRequest) ApplyCursorVisible(cursor != 0);
         int fullscreen = Interlocked.Exchange(ref _pendingFullscreen, NoRequest);
         if (fullscreen != NoRequest) ApplyFullscreen(fullscreen != 0);
+        FlushLatencyChange();
     }
 
     /// <summary>
@@ -300,6 +301,7 @@ internal sealed unsafe class ManagedHost : IAudioHost
         Volatile.Write(ref _pendingCursorVisible, NoRequest);
         Volatile.Write(ref _pendingFullscreen, NoRequest);
         FlushEdits();
+        FlushLatencyChange();
         IsEditorFullscreen = false;
     }
 
@@ -335,6 +337,28 @@ internal sealed unsafe class ManagedHost : IAudioHost
             }
         }
         catch (AbiCallException e) { EditFailed(e); }
+    }
+
+    // ---- IAudioHost: latency (any thread but the audio thread) ---------------------------
+
+    // Changed on another thread, and not forwarded yet (FlushEditorRequests)
+    private int _latencyChangePending;
+
+    public void LatencyChanged()
+    {
+        if (Environment.CurrentManagedThreadId == _mainThreadId) ForwardLatencyChange();
+        else Volatile.Write(ref _latencyChangePending, 1);
+    }
+
+    private void FlushLatencyChange()
+    {
+        if (Interlocked.Exchange(ref _latencyChangePending, 0) != 0) ForwardLatencyChange();
+    }
+
+    private void ForwardLatencyChange()
+    {
+        try { _native.LatencyChanged(); }
+        catch (AbiCallException) { /* not supported by this adapter */ }
     }
 
     // ---- IAudioHost: editor window services (any thread) ---------------------------------

@@ -18,6 +18,9 @@ namespace AudioPlugSharp
         /// </summary>
         bool HasMidiInput { get; }
 
+        /// <summary>The plugin's latency in samples, which DAWs compensate for (0: none).</summary>
+        uint LatencySamples { get; }
+
         void Initialize();
         void AddParameter(AudioPluginParameter parameter);
         AudioPluginParameter GetParameter(string paramID);

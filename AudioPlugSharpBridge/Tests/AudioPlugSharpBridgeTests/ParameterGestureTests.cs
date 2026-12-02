@@ -30,6 +30,7 @@ public class ParameterGestureTests
         public void BeginEdit(int parameter) => Calls.Add($"begin {parameter}");
         public void PerformEdit(int parameter, double normalizedValue) => Calls.Add($"perform {parameter} {normalizedValue:0.###}");
         public void EndEdit(int parameter) => Calls.Add($"end {parameter}");
+        public void LatencyChanged() => Calls.Add("latency");
     }
 
     static (RecordingHost host, DecibelParameter gain) Setup()
@@ -40,6 +41,29 @@ public class ParameterGestureTests
         var host = new RecordingHost();
         plugin.Host = host;
         return (host, gain);
+    }
+
+    class LatencyPlugin : AudioPluginBase
+    {
+        public void SetLatency(uint samples) => LatencySamples = samples;
+    }
+
+    [Fact]
+    public void A_changed_latency_is_reported_once()
+    {
+        var plugin = new LatencyPlugin();
+
+        plugin.SetLatency(32); // no host yet
+
+        var host = new RecordingHost();
+        plugin.Host = host;
+
+        plugin.SetLatency(32);
+        plugin.SetLatency(64);
+        plugin.SetLatency(64);
+
+        Assert.Equal(64u, plugin.LatencySamples);
+        Assert.Equal(new[] { "latency" }, host.Calls);
     }
 
     [Fact]

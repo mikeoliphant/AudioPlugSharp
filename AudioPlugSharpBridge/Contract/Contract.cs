@@ -347,6 +347,11 @@ internal interface IPluginContract
     /// OpenEditor and SetEditorScale. Callable while the editor is closed.
     /// </summary>
     [MainThread, OptionalMember] double GetEditorScale(double scale);
+
+    // ---- appended in ABI version 4 (optional) ----
+
+    /// <summary>The plugin's latency in samples. Known once SetupProcessing has been called.</summary>
+    [MainThread, OptionalMember] uint GetLatency();
 }
 
 /// <summary>Services of the native adapter. Implemented natively, called from C#.</summary>
@@ -379,4 +384,9 @@ internal interface IHostContract
     /// size to the host. Returns whether the editor is fullscreen afterwards.
     /// </summary>
     [MainThread, OptionalMember] bool SetEditorFullscreen(bool fullscreen);
+
+    // ---- appended in ABI version 4 (optional) ----
+
+    /// <summary>The plugin's latency (GetLatency) changed: while it is active, the host restarts it.</summary>
+    [MainThread, OptionalMember] void LatencyChanged();
 }

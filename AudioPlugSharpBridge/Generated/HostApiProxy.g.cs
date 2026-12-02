@@ -42,6 +42,7 @@ internal sealed unsafe partial class HostApiProxy : global::AudioPlugSharpBridge
     public uint AbiVersion => _api.AbiVersion;
     public bool SupportsSetEditorCursorVisible => _api.SetEditorCursorVisible != null;
     public bool SupportsSetEditorFullscreen => _api.SetEditorFullscreen != null;
+    public bool SupportsLatencyChanged => _api.LatencyChanged != null;
 
     /// <summary>[main] Static description of the host.</summary>
     public global::AudioPlugSharpBridge.HostInfo GetInfo()
@@ -116,6 +117,16 @@ internal sealed unsafe partial class HostApiProxy : global::AudioPlugSharpBridge
         {
             AbiResult.ThrowIfFailed(__fn(_api.Ctx, (byte)(fullscreen ? 1 : 0), &__result), "SetEditorFullscreen");
             return __result != 0;
+        }
+    }
+
+    /// <summary>[main] The plugin&apos;s latency (GetLatency) changed: while it is active, the host restarts it.</summary>
+    public void LatencyChanged()
+    {
+        var __fn = _api.LatencyChanged;
+        if (__fn == null) return;
+        {
+            AbiResult.ThrowIfFailed(__fn(_api.Ctx), "LatencyChanged");
         }
     }
 }

@@ -195,6 +195,12 @@
         "signature": "aps_result(void* ctx, uint8_t fullscreen, uint8_t* out_value)",
         "thread": "main",
         "optional": true
+      },
+      {
+        "name": "latency_changed",
+        "signature": "aps_result(void* ctx)",
+        "thread": "main",
+        "optional": true
       }
     ],
     "aps_plugin_api": [
@@ -319,6 +325,12 @@
       {
         "name": "get_editor_scale",
         "signature": "aps_result(void* self, double scale, double* out_value)",
+        "thread": "main",
+        "optional": true
+      },
+      {
+        "name": "get_latency",
+        "signature": "aps_result(void* self, uint32_t* out_value)",
         "thread": "main",
         "optional": true
       }

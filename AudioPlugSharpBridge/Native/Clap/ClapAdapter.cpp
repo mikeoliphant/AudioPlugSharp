@@ -276,6 +276,10 @@ public:
         if (!editorOpen_ || (fullscreen && !editorResizable())) return false;
         return editorWindow_->setFullscreen(fullscreen);
     }
+    // CLAP lets the latency change only while activating: a restart gets there (see activate).
+    void latencyChanged() override {
+        if (active_ && api_->getLatency().valueOr(0) != latency_) host_->request_restart(host_);
+    }
 
 private:
     static Instance* self(const clap_plugin_t* p) { return static_cast<Instance*>(p->plugin_data); }
@@ -286,6 +290,7 @@ private:
         hostGui_ = static_cast<const clap_host_gui_t*>(host_->get_extension(host_, CLAP_EXT_GUI));
         hostParams_ = static_cast<const clap_host_params_t*>(host_->get_extension(host_, CLAP_EXT_PARAMS));
         hostState_ = static_cast<const clap_host_state_t*>(host_->get_extension(host_, CLAP_EXT_STATE));
+        hostLatency_ = static_cast<const clap_host_latency_t*>(host_->get_extension(host_, CLAP_EXT_LATENCY));
         hostTimer_ = static_cast<const clap_host_timer_support_t*>(host_->get_extension(host_, CLAP_EXT_TIMER_SUPPORT));
         hostFd_ = static_cast<const clap_host_posix_fd_support_t*>(host_->get_extension(host_, CLAP_EXT_POSIX_FD_SUPPORT));
 
@@ -336,6 +341,11 @@ private:
         if (!api_->setActive(true)) return false;
         sampleRate_ = sampleRate;
         active_ = true;
+        const uint32_t latency = api_->getLatency().valueOr(0);
+        if (latency != latency_) {
+            latency_ = latency;
+            if (hostLatency_) hostLatency_->changed(host_);
+        }
         return true;
     }
 
@@ -565,6 +575,7 @@ private:
         if (!std::strcmp(id, CLAP_EXT_NOTE_PORTS)) return &notePorts_;
         if (!std::strcmp(id, CLAP_EXT_PARAMS)) return &params_ext_;
         if (!std::strcmp(id, CLAP_EXT_STATE)) return &state_;
+        if (!std::strcmp(id, CLAP_EXT_LATENCY)) return &latency_ext_;
         if (!std::strcmp(id, CLAP_EXT_GUI) && hasEditor()) return &gui_;
         if (!std::strcmp(id, CLAP_EXT_TIMER_SUPPORT)) return &timerSupport_;
         if (!std::strcmp(id, CLAP_EXT_POSIX_FD_SUPPORT)) return &fdSupport_;
@@ -575,6 +586,7 @@ private:
     static const clap_plugin_note_ports_t notePorts_;
     static const clap_plugin_params_t params_ext_;
     static const clap_plugin_state_t state_;
+    static const clap_plugin_latency_t latency_ext_;
     static const clap_plugin_gui_t gui_;
     static const clap_plugin_timer_support_t timerSupport_;
     static const clap_plugin_posix_fd_support_t fdSupport_;
@@ -1008,6 +1020,8 @@ private:
     clap_plugin_t clap_{};
     const clap_host_t* host_;
     const clap_host_log_t* hostLog_ = nullptr;
+    const clap_host_latency_t* hostLatency_ = nullptr;
+    uint32_t latency_ = 0; // as of the last activation, which is what the host knows
     const clap_host_gui_t* hostGui_ = nullptr;
     const clap_host_params_t* hostParams_ = nullptr;
     const clap_host_state_t* hostState_ = nullptr;
@@ -1055,6 +1069,7 @@ const clap_plugin_note_ports_t Instance::notePorts_{&Instance::notePortsCount, &
 const clap_plugin_params_t Instance::params_ext_{&Instance::paramsCount,      &Instance::paramsGetInfo,
                                                  &Instance::paramsGetValue,   &Instance::paramsValueToText,
                                                  &Instance::paramsTextToValue, &Instance::paramsFlush};
+const clap_plugin_latency_t Instance::latency_ext_{[](const clap_plugin_t* p) { return self(p)->latency_; }};
 const clap_plugin_state_t Instance::state_{&Instance::stateSave, &Instance::stateLoad};
 const clap_plugin_gui_t Instance::gui_{&Instance::guiIsApiSupported, &Instance::guiGetPreferredApi,
                                       &Instance::guiCreate,         &Instance::guiDestroy,

@@ -110,6 +110,7 @@ HostApplication gHostApp;
 // Records the plugin's edits (gesture begin / values / end).
 struct ComponentHandler final : IComponentHandler {
     int begins = 0, ends = 0, performs = 0, restarts = 0;
+    int32 lastRestartFlags = 0;
     ParamID lastId = 0;
     double lastValue = -1;
     // Edits must come on the main (UI) thread, also from editors that render on a thread of their own.
@@ -126,7 +127,12 @@ struct ComponentHandler final : IComponentHandler {
         return kResultOk;
     }
     tresult PLUGIN_API endEdit(ParamID) override { onCall(); ++ends; return kResultOk; }
-    tresult PLUGIN_API restartComponent(int32) override { ++restarts; return kResultOk; }
+    tresult PLUGIN_API restartComponent(int32 flags) override {
+        onCall();
+        ++restarts;
+        lastRestartFlags = flags;
+        return kResultOk;
+    }
     int total() const { return begins + ends + performs; }
     void clear() { begins = ends = performs = 0; lastValue = -1; }
     TEST_QUERY_INTERFACE(IComponentHandler)
@@ -664,6 +670,17 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
         check(inst->processor->setupProcessing(setup) == kResultOk, "setupProcessing");
         check(inst->component->setActive(true) == kResultOk, "setActive(true)");
         check(inst->processor->setProcessing(true) == kResultOk, "setProcessing(true)");
+
+        // UILayout Test reports a latency by its Mode (64, 128 or 256 samples): a change while active is reported.
+        if (t.name == "UILayout Test" && paramCount == 2) {
+            auto& handler = inst->handler;
+            check(inst->processor->getLatencySamples() == 64 && handler.restarts == 0, "the latency is reported once set up");
+            inst->controller->setParamNormalized(params[1].id, 1.0);
+            check(handler.restarts == 1 && handler.lastRestartFlags == kLatencyChanged &&
+                  inst->processor->getLatencySamples() == 256, "a latency change while active is reported");
+            inst->controller->setParamNormalized(params[1].id, 0.0);
+            check(handler.restarts == 2 && inst->processor->getLatencySamples() == 64, "and back");
+        }
 
         auto body = [&](auto& audio) {
             Processing proc;

@@ -55,6 +55,28 @@ namespace AudioPlugSharp
         /// </summary>
         public bool HasMidiInput { get; protected set; }
 
+        /// <summary>
+        /// The plugin's latency in samples, which DAWs compensate for (0 by default). Set it in InitializeProcessing (the
+        /// sample rate is known there), or later when it changes: the DAW then restarts the plugin's processing, so don't
+        /// set it from Process. Set outside the UI thread, the DAW hears of it from the next editor frame or restart.
+        /// </summary>
+        public uint LatencySamples
+        {
+            get { return latencySamples; }
+
+            protected set
+            {
+                if (value == latencySamples)
+                    return;
+
+                latencySamples = value;
+
+                Host?.LatencyChanged();
+            }
+        }
+
+        volatile uint latencySamples;
+
         List<AudioPluginParameter> parameterList = new List<AudioPluginParameter>();
         Dictionary<string, AudioPluginParameter> parameterDict = new Dictionary<string, AudioPluginParameter>();
         Dictionary<uint, AudioPluginParameter> parameterCCDict = new Dictionary<uint, AudioPluginParameter>();

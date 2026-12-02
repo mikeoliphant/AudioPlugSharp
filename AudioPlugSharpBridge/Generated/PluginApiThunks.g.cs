@@ -41,6 +41,7 @@ internal static unsafe partial class PluginApiThunks
         api->GetMidiControllerParam = &GetMidiControllerParam;
         api->SetEditorScale = &SetEditorScale;
         api->GetEditorScale = &GetEditorScale;
+        api->GetLatency = &GetLatency;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -400,5 +401,20 @@ internal static unsafe partial class PluginApiThunks
         catch (ArgumentException) { return AbiResult.InvalidArgument; }
         catch (NotSupportedException) { return AbiResult.NotSupported; }
         catch (Exception e) { return Fail(self, "GetEditorScale", e); }
+    }
+
+    /// <summary>[main] The plugin&apos;s latency in samples. Known once SetupProcessing has been called.</summary>
+    [UnmanagedCallersOnly]
+    internal static int GetLatency(void* self, uint* outValue)
+    {
+        try
+        {
+            if (outValue == null) return AbiResult.InvalidArgument;
+            *outValue = Get(self).GetLatency();
+            return AbiResult.Ok;
+        }
+        catch (ArgumentException) { return AbiResult.InvalidArgument; }
+        catch (NotSupportedException) { return AbiResult.NotSupported; }
+        catch (Exception e) { return Fail(self, "GetLatency", e); }
     }
 }

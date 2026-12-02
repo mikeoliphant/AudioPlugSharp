@@ -520,7 +520,10 @@ public:
         if (!api_) return kResultFalse;
         if (state) {
             if (!setUp_) return kResultFalse;
-            if (!api_->setActive(true)) return kResultFalse;
+            settingUp_ = true;
+            const bool ok = bool(api_->setActive(true));
+            settingUp_ = false;
+            if (!ok) return kResultFalse;
             active_ = true;
         } else if (active_) {
             api_->setActive(false);
@@ -588,7 +591,10 @@ public:
         return kResultFalse;
     }
 
-    uint32 PLUGIN_API getLatencySamples() override { return 0; }
+    uint32 PLUGIN_API getLatencySamples() override {
+        reportedLatency_ = api_ ? api_->getLatency().valueOr(0) : 0;
+        return reportedLatency_;
+    }
 
     tresult PLUGIN_API setupProcessing(ProcessSetup& setup) override {
         if (!api_) return kResultFalse;
@@ -597,7 +603,10 @@ public:
         else return kResultFalse;
         if (canProcessSampleSize(setup.symbolicSampleSize) != kResultTrue) return kResultFalse;
         if (setup.maxSamplesPerBlock <= 0 || setup.sampleRate <= 0) return kResultFalse;
-        if (!api_->setupProcessing(setup.sampleRate, uint32_t(setup.maxSamplesPerBlock), format_)) return kResultFalse;
+        settingUp_ = true;
+        const bool ok = bool(api_->setupProcessing(setup.sampleRate, uint32_t(setup.maxSamplesPerBlock), format_));
+        settingUp_ = false;
+        if (!ok) return kResultFalse;
         sampleRate_ = setup.sampleRate;
         setUp_ = true;
         return kResultOk;
@@ -773,6 +782,11 @@ public:
     bool setEditorFullscreen(bool fullscreen) override {
         if (!editorOpen_ || (fullscreen && !editorResizable())) return false;
         return editorWindow_->setFullscreen(fullscreen);
+    }
+    // While setting up or activating, the host asks for the latency afterwards itself.
+    void latencyChanged() override {
+        if (!api_ || !setUp_ || settingUp_ || api_->getLatency().valueOr(0) == reportedLatency_) return;
+        if (handler_) handler_->restartComponent(kLatencyChanged);
     }
 
     // ---- editor (UI thread; called by View) -------------------------------------------------------------
@@ -1134,6 +1148,8 @@ private:
     aps::SampleFormat format_ = aps::SampleFormat::Float32;
     double sampleRate_ = 48000;
     bool setUp_ = false;
+    bool settingUp_ = false;
+    uint32 reportedLatency_ = 0;
     std::atomic<bool> active_{false};
 
     // Preallocated per-block storage (audio thread).
