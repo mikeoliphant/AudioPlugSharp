@@ -93,9 +93,10 @@ public class StandaloneHost
     {
         this.name = name;
 
-        SaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), name);
+        SaveFolder = defaultSaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), name);
     }
 
+    readonly string defaultSaveFolder;
     readonly IReadOnlyList<string> startupPlugins = [];
 
     // Whether MIDI inputs are offered: for a plugin that takes MIDI, and always for plugins loaded while it runs.
@@ -140,8 +141,7 @@ public class StandaloneHost
 
         if (instance != null)
         {
-            instance.SaveFolder = SaveFolder;
-            instance.Initialize();
+            instance.Initialize(LoadState());
         }
 
         settings = AudioSettings.Load(SaveFolder);
@@ -177,12 +177,48 @@ public class StandaloneHost
             engine.Dispose();
             if (mixer.Stop())
                 ReportProcessing();
-            instance?.SaveState();
+            SaveState();
             settings.Save(SaveFolder);
             instance?.Dispose();
             rack?.Dispose();
             mixer.Dispose();
             if (instance?.ProcessFailure != null) Logger.Log("Processing failed: " + instance.ProcessFailure);
+        }
+    }
+
+    // ---- the plugin's state (a host of one) ---------------------------------------------------------------------
+
+    string SaveFile => Path.Combine(SaveFolder, "SaveData");
+
+    byte[]? LoadState()
+    {
+        if (!File.Exists(SaveFile)) return null;
+
+        try
+        {
+            return File.ReadAllBytes(SaveFile);
+        }
+        catch (Exception e)
+        {
+            Logger.Log("Could not load the saved state: " + e);
+
+            return null;
+        }
+    }
+
+    void SaveState()
+    {
+        if (instance == null) return;
+
+        try
+        {
+            byte[] data = instance.GetState() ?? [];
+            Directory.CreateDirectory(SaveFolder);
+            File.WriteAllBytes(SaveFile, data);
+        }
+        catch (Exception e)
+        {
+            Logger.Log("Could not save the state: " + e);
         }
     }
 
@@ -432,8 +468,7 @@ public class StandaloneHost
             window.Show();
             editorWindow?.Focus();
 
-            foreach (string path in startupPlugins)
-                rack!.Load(path);
+            OpenStartupPlugins();
 
             try
             {
@@ -447,6 +482,21 @@ public class StandaloneHost
                 window.Dispose();
             }
         }
+    }
+
+    // Plugins loaded while it runs: those given, or else the last session. Sessions are in the save folder, if it's given.
+    void OpenStartupPlugins()
+    {
+        if (rack == null) return;
+
+        if (SaveFolder != defaultSaveFolder) rack.UseFolder(SaveFolder);
+
+        rack.SessionChanged = () => window!.SetTitle($"{rack.SessionName} - {name}");
+
+        foreach (string path in startupPlugins)
+            rack.Load(path);
+
+        if (startupPlugins.Count == 0) rack.OpenLastSession();
     }
 
     int Pixels(uint units) => Math.Max(1, (int)Math.Round(units * scale));

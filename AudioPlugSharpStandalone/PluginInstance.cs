@@ -31,10 +31,6 @@ internal class PluginInstance : IStandaloneHost, IDisposable
 
     public IAudioPluginProcessor Processor => processor;
 
-    /// <summary>Where the plugin's state is kept between runs, or null if it isn't. Set before
-    /// <see cref="Initialize"/>.</summary>
-    public string? SaveFolder { get; set; }
-
     /// <summary>Whether the plugin takes MIDI input (IAudioPluginProcessor.HasMidiInput), read once it's initialized.</summary>
     public bool HasMidiInput { get; private set; }
 
@@ -53,14 +49,14 @@ internal class PluginInstance : IStandaloneHost, IDisposable
     /// <see cref="FullscreenRequest"/>.</summary>
     public Action? WindowRequested { get; set; }
 
-    /// <summary>Initializes the plugin and restores its state.</summary>
-    public void Initialize()
+    /// <summary>Initializes the plugin and restores its state, if given.</summary>
+    public void Initialize(byte[]? state)
     {
         plugin.Host = this;
         processor.Initialize();
         PrepareParameters();
         editsEnabled = true;
-        LoadState();
+        if (state != null) RestoreState(state);
         BitsPerSample = (processor.SampleFormatsSupported & EAudioBitsPerSample.Bits32) != 0 ? EAudioBitsPerSample.Bits32 : EAudioBitsPerSample.Bits64;
 
         HasMidiInput = processor.HasMidiInput;
@@ -102,17 +98,13 @@ internal class PluginInstance : IStandaloneHost, IDisposable
 
     // ---- state --------------------------------------------------------------------------------------------------
 
-    string? SaveFile => SaveFolder != null ? Path.Combine(SaveFolder, "SaveData") : null;
-
-    void LoadState()
+    void RestoreState(byte[] state)
     {
-        if (!File.Exists(SaveFile)) return;
-
         editsEnabled = false; // restoring sets every parameter's edit value; the processor gets the values directly
 
         try
         {
-            processor.RestoreState(File.ReadAllBytes(SaveFile));
+            processor.RestoreState(state);
         }
         catch (Exception e)
         {
@@ -124,21 +116,8 @@ internal class PluginInstance : IStandaloneHost, IDisposable
         }
     }
 
-    public void SaveState()
-    {
-        if (SaveFolder == null) return;
-
-        try
-        {
-            byte[] data = processor.SaveState() ?? [];
-            Directory.CreateDirectory(SaveFolder);
-            File.WriteAllBytes(SaveFile!, data);
-        }
-        catch (Exception e)
-        {
-            Logger.Log("Could not save the state: " + e);
-        }
-    }
+    /// <summary>The plugin's state, or null if it has none to give.</summary>
+    public byte[]? GetState() => processor.SaveState();
 
     // ---- IAudioHost: transport ----------------------------------------------------------------------------------
 

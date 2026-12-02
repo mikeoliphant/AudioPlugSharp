@@ -15,28 +15,43 @@ internal class RackEditor : AudioPluginUILayout
     readonly Func<int> getVersion;
     readonly Func<string> getMessage;
     readonly Func<string[]> getPlugins;
+    readonly Func<int, bool> isLoaded;
     readonly Func<string[]> findAvailable;
     readonly Action<int> load;
     readonly Action<int> open;
     readonly Action<int> toggleFullscreen;
     readonly Action<int> remove;
+    readonly Func<string?> getSession;
+    readonly Func<string[]> findSessions;
+    readonly Func<string, bool> sessionExists;
+    readonly Action<string> loadSession;
+    readonly Action<string> saveSession;
 
     VerticalStack? rows;
     FittedTextBlock? message;
     TextButton? loadButton;
+    TextButton? loadSessionButton;
     int shownVersion;
 
-    public RackEditor(Func<int> getVersion, Func<string> getMessage, Func<string[]> getPlugins, Func<string[]> findAvailable,
-        Action<int> load, Action<int> open, Action<int> toggleFullscreen, Action<int> remove)
+    public RackEditor(Func<int> getVersion, Func<string> getMessage, Func<string[]> getPlugins, Func<int, bool> isLoaded,
+        Func<string[]> findAvailable, Action<int> load, Action<int> open, Action<int> toggleFullscreen, Action<int> remove,
+        Func<string?> getSession, Func<string[]> findSessions, Func<string, bool> sessionExists, Action<string> loadSession,
+        Action<string> saveSession)
     {
         this.getVersion = getVersion;
         this.getMessage = getMessage;
         this.getPlugins = getPlugins;
+        this.isLoaded = isLoaded;
         this.findAvailable = findAvailable;
         this.load = load;
         this.open = open;
         this.toggleFullscreen = toggleFullscreen;
         this.remove = remove;
+        this.getSession = getSession;
+        this.findSessions = findSessions;
+        this.sessionExists = sessionExists;
+        this.loadSession = loadSession;
+        this.saveSession = saveSession;
 
         PluginName = "Plugin list";
 
@@ -46,7 +61,8 @@ internal class RackEditor : AudioPluginUILayout
 
     protected override UIElement CreateEditorUI()
     {
-        loadButton = new TextButton("Load plugin", ShowAvailable);
+        loadButton = new TextButton("Load plugin", ShowAvailable) { HorizontalAlignment = EHorizontalAlignment.Left };
+        loadSessionButton = new TextButton("Load session", ShowSessions);
 
         message = new FittedTextBlock
         {
@@ -58,7 +74,9 @@ internal class RackEditor : AudioPluginUILayout
 
         var top = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, ChildSpacing = Spacing };
 
-        top.Children.Add(loadButton);
+        top.Children.Add(loadSessionButton);
+        top.Children.Add(new TextButton("Save", Save));
+        top.Children.Add(new TextButton("Save as", SaveAs));
         top.Children.Add(message);
 
         rows = new VerticalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, ChildSpacing = Spacing };
@@ -74,6 +92,7 @@ internal class RackEditor : AudioPluginUILayout
 
         root.Children.Add(top);
         root.Children.Add(rows);
+        root.Children.Add(loadButton);
 
         ShowPlugins();
 
@@ -115,8 +134,12 @@ internal class RackEditor : AudioPluginUILayout
             VerticalAlignment = EVerticalAlignment.Center,
         });
 
-        row.Children.Add(new TextButton("Open", () => open(index)));
-        row.Children.Add(new TextButton("Fullscreen", () => toggleFullscreen(index)));
+        if (isLoaded(index))
+        {
+            row.Children.Add(new TextButton("Open", () => open(index)));
+            row.Children.Add(new TextButton("Fullscreen", () => toggleFullscreen(index)));
+        }
+
         row.Children.Add(new TextButton("Remove", () => remove(index)));
 
         return row;
@@ -124,11 +147,38 @@ internal class RackEditor : AudioPluginUILayout
 
     void ShowAvailable()
     {
-        string[] names = findAvailable();
+        ShowMenu(findAvailable(), "No plugins found", loadButton!, (name, index) => load(index));
+    }
 
+    void ShowSessions()
+    {
+        ShowMenu(findSessions(), "No sessions saved", loadSessionButton!, (name, index) => loadSession(name));
+    }
+
+    void Save()
+    {
+        if (getSession() is string name) saveSession(name);
+        else SaveAs();
+    }
+
+    void SaveAs()
+    {
+        Layout.Current.ShowTextInputPopup("Session name:", getSession() ?? "", text =>
+        {
+            string name = text.Trim();
+
+            if (sessionExists(name) && !string.Equals(name, getSession(), StringComparison.OrdinalIgnoreCase))
+                Layout.Current.ShowConfirmationPopup($"Replace the session {name}?", () => saveSession(name), defaultToNo: true);
+            else
+                saveSession(name);
+        });
+    }
+
+    void ShowMenu(string[] names, string emptyText, UIElement button, Action<string, int> select)
+    {
         if (names.Length == 0)
         {
-            message!.Text = "No plugins found";
+            message!.Text = emptyText;
 
             Layout.Current.UpdateLayout();
 
@@ -141,9 +191,9 @@ internal class RackEditor : AudioPluginUILayout
         {
             int index = i;
 
-            items.Add(new ContextMenuItem { Text = names[i], SelectAction = () => load(index) });
+            items.Add(new ContextMenuItem { Text = names[i], SelectAction = () => select(names[index], index) });
         }
 
-        Layout.Current.ShowPopup(new Menu(items), loadButton!.LayoutBounds);
+        Layout.Current.ShowPopup(new Menu(items), button.LayoutBounds);
     }
 }

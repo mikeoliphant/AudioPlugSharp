@@ -77,10 +77,12 @@ public static class PluginLoader
     /// <summary>Creates the list of plugins (<see cref="RackEditor"/>, its constructor's arguments), in a context of its
     /// own as a generated editor is.</summary>
     internal static IAudioPluginEditor LoadRackEditor(Func<int> getVersion, Func<string> getMessage, Func<string[]> getPlugins,
-        Func<string[]> findAvailable, Action<int> load, Action<int> open, Action<int> toggleFullscreen, Action<int> remove)
+        Func<int, bool> isLoaded, Func<string[]> findAvailable, Action<int> load, Action<int> open, Action<int> toggleFullscreen,
+        Action<int> remove, Func<string?> getSession, Func<string[]> findSessions, Func<string, bool> sessionExists,
+        Action<string> loadSession, Action<string> saveSession)
     {
-        return LoadEditor(typeof(RackEditor), "Plugin list", getVersion, getMessage, getPlugins, findAvailable, load, open,
-            toggleFullscreen, remove);
+        return LoadEditor(typeof(RackEditor), "Plugin list", getVersion, getMessage, getPlugins, isLoaded, findAvailable, load,
+            open, toggleFullscreen, remove, getSession, findSessions, sessionExists, loadSession, saveSession);
     }
 
     static IAudioPluginEditor LoadEditor(Type editorType, string contextName, params object[] arguments)
