@@ -22,8 +22,8 @@ namespace WPFExample
             PluginCategory = "Fx";
             PluginVersion = "1.0.0";
 
-            // Unique 64bit ID for the plugin
-            PluginID = 0x1E92758E710B4947;
+            // Unique ID for the plugin: never change it once the plugin is released
+            PluginID = "com.mycompany.wpfexample";
 
             HasUserInterface = true;
             EditorWidth = 200;

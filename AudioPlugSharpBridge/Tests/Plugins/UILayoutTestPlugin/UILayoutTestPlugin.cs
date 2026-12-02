@@ -49,7 +49,7 @@ namespace UILayoutTestPlugin
             PluginVersion = "1.0.0";
 
             // Unique 64bit ID for the plugin
-            PluginID = 0x847DD79E40ABF22B;
+            LegacyPluginID = 0x847DD79E40ABF22B; // the ids from before 0.8.0
 
             // For the MIDI volume mapping (Initialize)
             HasMidiInput = true;

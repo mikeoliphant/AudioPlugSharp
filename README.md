@@ -29,6 +29,9 @@ Add the **AudioPlugSharpBridge** package to your plugin project (it brings in Au
 
 The plugin is created for the platform you build on. To create Linux plugins on Windows (or the other way around), add for example **-p:AudioPlugSharpBridgeRuntimeIdentifier=linux-x64** (or **linux-arm64**, **win-x64**) to your build.
 
+## Plugin ID
+Set **PluginID** in your plugin's constructor to a unique name such as **com.mycompany.myplugin**. DAW projects find your plugin by it, so never change it once you have released the plugin.
+
 ## Requirements
 Plugins need the .NET 10 runtime (or newer) to be installed. On Windows, install the **.NET Desktop Runtime**, which also covers WPF.
 
@@ -51,11 +54,11 @@ Plugins written for version 0.7 need some changes, mostly in their user interfac
 
 The [Examples](Examples) folder has a project for each of these:
 
-- **[SimpleExample](Examples/SimpleExample/SimpleExamplePlugin.cs)**: a stereo gain with no editor of its own. The simplest plugin.
+- **[SimpleExample](Examples/SimpleExample/SimpleExamplePlugin.cs)**: a mono gain with no editor of its own. The simplest plugin.
 - **[MidiExample](Examples/MidiExample/MidiExamplePlugin.cs)**: a simple sine-wave synthesizer, playing MIDI notes.
 - **[ParameterEditorExample](Examples/ParameterEditorExample/ParameterEditorExamplePlugin.cs)**: a drive (mono in, stereo out) whose editor is generated automatically from its parameters.
 - **[UILayoutExample](Examples/UILayoutExample/UILayoutExamplePlugin.cs)**: a gain, pan and mute (mono in, stereo out) with an editor of its own built with UILayout.
-- **[WPFExample](Examples/WPFExample/WPFExamplePlugin.cs)**: a stereo gain and pan with a WPF editor. Windows only.
+- **[WPFExample](Examples/WPFExample/WPFExamplePlugin.cs)**: a gain and pan (mono in, stereo out) with a WPF editor. Windows only.
 
 Here are some examples of some larger projects using AudioPlugSharp:
 

@@ -190,7 +190,8 @@ struct PluginInfo
     std::string name{};
     std::string category{}; // For example "Fx" or "Instrument|Synth".
     std::string version{};
-    uint64_t pluginId{}; // Unique 64-bit id (AudioPlugSharp's PluginID).
+    std::string clapId{}; // The CLAP plugin id (see PluginIds).
+    uint64_t vst3Id{}; // The unique 64-bit part of the VST3 class UID (see PluginIds).
     SampleFormat sampleFormats{};
     uint32_t numInputPorts{};
     uint32_t numOutputPorts{};
@@ -205,7 +206,8 @@ struct PluginInfo
         r.name = detail::readFixed(n.name, sizeof(n.name));
         r.category = detail::readFixed(n.category, sizeof(n.category));
         r.version = detail::readFixed(n.version, sizeof(n.version));
-        r.pluginId = n.plugin_id;
+        r.clapId = detail::readFixed(n.clap_id, sizeof(n.clap_id));
+        r.vst3Id = n.vst3_id;
         r.sampleFormats = static_cast<SampleFormat>(n.sample_formats);
         r.numInputPorts = n.num_input_ports;
         r.numOutputPorts = n.num_output_ports;
@@ -221,7 +223,8 @@ struct PluginInfo
         detail::writeFixed(name, n.name, sizeof(n.name));
         detail::writeFixed(category, n.category, sizeof(n.category));
         detail::writeFixed(version, n.version, sizeof(n.version));
-        n.plugin_id = pluginId;
+        detail::writeFixed(clapId, n.clap_id, sizeof(n.clap_id));
+        n.vst3_id = vst3Id;
         n.sample_formats = static_cast<aps_sample_format>(sampleFormats);
         n.num_input_ports = numInputPorts;
         n.num_output_ports = numOutputPorts;

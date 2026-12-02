@@ -14,8 +14,8 @@ namespace SimpleExample
             PluginCategory = "Fx";
             PluginVersion = "1.0.0";
 
-            // Unique 64bit ID for the plugin
-            PluginID = 0xF57703946AFC4EF8;
+            // Unique ID for the plugin: never change it once the plugin is released
+            PluginID = "com.mycompany.simpleexample";
 
             SampleFormatsSupported = EAudioBitsPerSample.Bits32;
         }

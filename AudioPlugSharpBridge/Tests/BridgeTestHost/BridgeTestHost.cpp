@@ -214,8 +214,8 @@ struct Options {
 bool runDemo(aps::PluginApi& plugin, ConsoleHost& host, const Options& opt) {
     const auto info = plugin.getInfo().value;
     std::printf("\n== %s ==\n", info.name.c_str());
-    std::printf("  %s (%s), %s, v%s, id %016llx\n", info.company.c_str(), info.website.c_str(), info.category.c_str(),
-                info.version.c_str(), static_cast<unsigned long long>(info.pluginId));
+    std::printf("  %s (%s), %s, v%s, id %s (VST3 %016llx)\n", info.company.c_str(), info.website.c_str(), info.category.c_str(),
+                info.version.c_str(), info.clapId.c_str(), static_cast<unsigned long long>(info.vst3Id));
     std::printf("  formats:%s%s\n", aps::hasFlag(info.sampleFormats, aps::SampleFormat::Float32) ? " float32" : "",
                 aps::hasFlag(info.sampleFormats, aps::SampleFormat::Float64) ? " float64" : "");
     for (uint32_t i = 0; i < info.numInputPorts; ++i)

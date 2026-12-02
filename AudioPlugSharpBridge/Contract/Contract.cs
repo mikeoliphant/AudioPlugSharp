@@ -9,7 +9,7 @@ using AudioPlugSharpBridge;
 // The contract is a schema: many fields are only written by generated code or by native code.
 #pragma warning disable CS0649
 
-[assembly: AbiConfig(Version = 3, CPrefix = "aps", CppNamespace = "aps", CSharpNamespace = "AudioPlugSharpBridge.Interop")]
+[assembly: AbiConfig(Version = 4, CPrefix = "aps", CppNamespace = "aps", CSharpNamespace = "AudioPlugSharpBridge.Interop")]
 
 namespace AudioPlugSharpBridge;
 
@@ -119,8 +119,10 @@ internal struct PluginInfo
     /// <summary>For example "Fx" or "Instrument|Synth".</summary>
     [FixedString(128)] public string Category;
     [FixedString(64)] public string Version;
-    /// <summary>Unique 64-bit id (AudioPlugSharp's PluginID).</summary>
-    public ulong PluginId;
+    /// <summary>The CLAP plugin id (see PluginIds).</summary>
+    [FixedString(128)] public string ClapId;
+    /// <summary>The unique 64-bit part of the VST3 class UID (see PluginIds).</summary>
+    public ulong Vst3Id;
     public SampleFormat SampleFormats;
     public uint NumInputPorts;
     public uint NumOutputPorts;

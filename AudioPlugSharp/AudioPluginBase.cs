@@ -18,7 +18,19 @@ namespace AudioPlugSharp
         public string PluginName { get; protected set; }
         public string PluginCategory { get; protected set; }
         public string PluginVersion { get; protected set; }
-        public ulong PluginID { get; protected set; }
+
+        /// <summary>
+        /// The plugin's unique ID, for example "com.mycompany.myplugin" (up to 127 bytes of UTF-8). Projects find the
+        /// plugin by it: pick it once and never change it, even if the plugin's name changes.
+        /// </summary>
+        public string PluginID { get; protected set; }
+
+        /// <summary>
+        /// For a plugin released with AudioPlugSharp before 0.8.0: the number that was its PluginID, so that projects
+        /// still find it. Without a PluginID, its CLAP ID comes from the number too, as in the 0.8.0 previews; setting
+        /// PluginID as well changes the CLAP ID (not the VST3 one).
+        /// </summary>
+        public ulong LegacyPluginID { get; protected set; }
 
         public bool CacheLoadContext { get; protected set; } = false;
 

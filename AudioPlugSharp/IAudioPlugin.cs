@@ -12,7 +12,8 @@ namespace AudioPlugSharp
         string PluginName { get; }
         string PluginCategory { get; }
         string PluginVersion { get; }
-        ulong PluginID { get; }
+        string PluginID { get; }
+        ulong LegacyPluginID { get; }
 
         bool CacheLoadContext { get; }
 

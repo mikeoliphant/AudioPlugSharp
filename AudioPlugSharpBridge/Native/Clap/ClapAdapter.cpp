@@ -155,9 +155,7 @@ const clap_plugin_descriptor_t* descriptorLocked() {
     const uint32_t mainOut = info.numOutputPorts > 0 ? plugin->getOutputPort(0).value.numChannels : 0;
     plugin.reset();
 
-    char idHex[17];
-    std::snprintf(idHex, sizeof(idHex), "%016llx", static_cast<unsigned long long>(info.pluginId));
-    g.id = std::string("audioplugsharp.") + idHex;
+    g.id = info.clapId;
     g.name = info.name;
     g.vendor = info.company;
     g.url = info.website;

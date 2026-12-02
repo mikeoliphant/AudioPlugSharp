@@ -41,6 +41,8 @@ internal sealed unsafe class PluginInstance : IPluginContract, IAbiErrorHandler,
     /// <summary>[main] Initialization at creation, in the same order as the C++/CLI bridge.</summary>
     public void Initialize()
     {
+        PluginIds.Check(_plugin);
+
         _plugin.Host = Host;
         Host.Attach(_processor);
         _processor.Initialize();
@@ -58,7 +60,8 @@ internal sealed unsafe class PluginInstance : IPluginContract, IAbiErrorHandler,
         Name = _plugin.PluginName,
         Category = _plugin.PluginCategory,
         Version = _plugin.PluginVersion,
-        PluginId = _plugin.PluginID,
+        ClapId = PluginIds.Clap(_plugin),
+        Vst3Id = PluginIds.Vst3(_plugin),
         SampleFormats = (SampleFormat)(uint)_processor.SampleFormatsSupported,
         NumInputPorts = (uint)(_processor.InputPorts?.Length ?? 0),
         NumOutputPorts = (uint)(_processor.OutputPorts?.Length ?? 0),

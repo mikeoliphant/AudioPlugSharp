@@ -11,7 +11,13 @@ Version 0.8 replaces the Windows-only C++/CLI VST3 bridge with CLAP and VST3 sup
 
 ## Existing DAW Projects
 
-Projects saved with 0.7 load unchanged in 0.8's VST3 plugin: the plugin ID, the parameter IDs and the saved state are the same. A project does not switch from the VST3 to the CLAP version of a plugin by itself.
+**PluginID** is now a string, for new plugins. In an existing plugin, rename it to **LegacyPluginID** and keep the number:
+
+```csharp
+LegacyPluginID = 0x1E92758E710B4947;
+```
+
+Projects saved with 0.7 then load unchanged in 0.8's VST3 plugin: the plugin ID, the parameter IDs and the saved state are the same. You can set **PluginID** as well, for the CLAP plugin's ID, but not if you have released a CLAP version without it: its projects wouldn't find the plugin. A project does not switch from the VST3 to the CLAP version of a plugin by itself.
 
 ## Editors
 

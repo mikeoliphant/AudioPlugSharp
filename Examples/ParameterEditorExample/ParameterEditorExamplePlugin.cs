@@ -39,8 +39,8 @@ namespace ParameterEditorExample
             PluginCategory = "Fx";
             PluginVersion = "1.0.0";
 
-            // Unique 64bit ID for the plugin
-            PluginID = 0x5E3A9D17C4B28F06;
+            // Unique ID for the plugin: never change it once the plugin is released
+            PluginID = "audioplugsharp.parametereditorexample";
 
             SampleFormatsSupported = EAudioBitsPerSample.Bits32;
         }

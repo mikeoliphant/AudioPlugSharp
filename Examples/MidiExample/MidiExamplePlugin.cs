@@ -14,8 +14,8 @@ namespace MidiExample
             PluginCategory = "Instrument|Synth";
             PluginVersion = "1.0.0";
 
-            // Unique 64bit ID for the plugin
-            PluginID = 0x74466AE90F4F40CD;
+            // Unique ID for the plugin: never change it once the plugin is released
+            PluginID = "com.mycompany.midiexample";
 
             // Notes come in through HandleNoteOn/HandleNoteOff
             HasMidiInput = true;

@@ -10,7 +10,7 @@ namespace AudioPlugSharpBridge.Interop;
 
 internal static class AbiInfo
 {
-    public const uint Version = 3;
+    public const uint Version = 4;
 }
 
 internal static class AbiResult
@@ -73,7 +73,8 @@ internal unsafe struct PluginInfoNative
     public fixed byte Name[64];
     public fixed byte Category[128];
     public fixed byte Version[64];
-    public ulong PluginId;
+    public fixed byte ClapId[128];
+    public ulong Vst3Id;
     public global::AudioPlugSharpBridge.SampleFormat SampleFormats;
     public uint NumInputPorts;
     public uint NumOutputPorts;
@@ -146,7 +147,8 @@ internal static unsafe class AbiMarshal
         AbiUtf8.WriteFixed(value.Name, native->Name, 64);
         AbiUtf8.WriteFixed(value.Category, native->Category, 128);
         AbiUtf8.WriteFixed(value.Version, native->Version, 64);
-        native->PluginId = value.PluginId;
+        AbiUtf8.WriteFixed(value.ClapId, native->ClapId, 128);
+        native->Vst3Id = value.Vst3Id;
         native->SampleFormats = value.SampleFormats;
         native->NumInputPorts = value.NumInputPorts;
         native->NumOutputPorts = value.NumOutputPorts;
@@ -162,7 +164,8 @@ internal static unsafe class AbiMarshal
         value.Name = AbiUtf8.ReadFixed(native->Name, 64);
         value.Category = AbiUtf8.ReadFixed(native->Category, 128);
         value.Version = AbiUtf8.ReadFixed(native->Version, 64);
-        value.PluginId = native->PluginId;
+        value.ClapId = AbiUtf8.ReadFixed(native->ClapId, 128);
+        value.Vst3Id = native->Vst3Id;
         value.SampleFormats = native->SampleFormats;
         value.NumInputPorts = native->NumInputPorts;
         value.NumOutputPorts = native->NumOutputPorts;
@@ -297,7 +300,7 @@ internal static unsafe class AbiLayout
             ParamTextNative v = default;
             if ((byte*)v.Text - (byte*)&v != 0) return "aps_param_text.Text: offset mismatch (expected 0)";
         }
-        if (sizeof(PluginInfoNative) != 728) return $"aps_plugin_info: size {sizeof(PluginInfoNative)}, expected 728";
+        if (sizeof(PluginInfoNative) != 856) return $"aps_plugin_info: size {sizeof(PluginInfoNative)}, expected 856";
         {
             PluginInfoNative v = default;
             if ((byte*)v.Company - (byte*)&v != 0) return "aps_plugin_info.Company: offset mismatch (expected 0)";
@@ -306,11 +309,12 @@ internal static unsafe class AbiLayout
             if ((byte*)v.Name - (byte*)&v != 448) return "aps_plugin_info.Name: offset mismatch (expected 448)";
             if ((byte*)v.Category - (byte*)&v != 512) return "aps_plugin_info.Category: offset mismatch (expected 512)";
             if ((byte*)v.Version - (byte*)&v != 640) return "aps_plugin_info.Version: offset mismatch (expected 640)";
-            if ((byte*)&v.PluginId - (byte*)&v != 704) return "aps_plugin_info.PluginId: offset mismatch (expected 704)";
-            if ((byte*)&v.SampleFormats - (byte*)&v != 712) return "aps_plugin_info.SampleFormats: offset mismatch (expected 712)";
-            if ((byte*)&v.NumInputPorts - (byte*)&v != 716) return "aps_plugin_info.NumInputPorts: offset mismatch (expected 716)";
-            if ((byte*)&v.NumOutputPorts - (byte*)&v != 720) return "aps_plugin_info.NumOutputPorts: offset mismatch (expected 720)";
-            if ((byte*)&v.Reserved - (byte*)&v != 724) return "aps_plugin_info.Reserved: offset mismatch (expected 724)";
+            if ((byte*)v.ClapId - (byte*)&v != 704) return "aps_plugin_info.ClapId: offset mismatch (expected 704)";
+            if ((byte*)&v.Vst3Id - (byte*)&v != 832) return "aps_plugin_info.Vst3Id: offset mismatch (expected 832)";
+            if ((byte*)&v.SampleFormats - (byte*)&v != 840) return "aps_plugin_info.SampleFormats: offset mismatch (expected 840)";
+            if ((byte*)&v.NumInputPorts - (byte*)&v != 844) return "aps_plugin_info.NumInputPorts: offset mismatch (expected 844)";
+            if ((byte*)&v.NumOutputPorts - (byte*)&v != 848) return "aps_plugin_info.NumOutputPorts: offset mismatch (expected 848)";
+            if ((byte*)&v.Reserved - (byte*)&v != 852) return "aps_plugin_info.Reserved: offset mismatch (expected 852)";
         }
         if (sizeof(PortInfoNative) != 68) return $"aps_port_info: size {sizeof(PortInfoNative)}, expected 68";
         {

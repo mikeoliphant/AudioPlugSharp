@@ -246,8 +246,8 @@ bool infoLocked() {
     g.info = plugin->getInfo().value;
     plugin.reset();
     // The C++/CLI bridge's formula: FUID(AUDIO_PLUG_SHARP_ID, AUDIO_PLUG_SHARP_PROCESSOR_ID, id >> 32, id & 0xffffffff).
-    const FUID fuid(kAudioPlugSharpId, kProcessorId, static_cast<uint32>(g.info.pluginId >> 32),
-                    static_cast<uint32>(g.info.pluginId & 0xffffffffu));
+    const FUID fuid(kAudioPlugSharpId, kProcessorId, static_cast<uint32>(g.info.vst3Id >> 32),
+                    static_cast<uint32>(g.info.vst3Id & 0xffffffffu));
     fuid.toTUID(g.cid);
     g.infoReady = true;
     return true;

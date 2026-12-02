@@ -1,5 +1,5 @@
 {
-  "abiVersion": 3,
+  "abiVersion": 4,
   "enums": {
     "aps_audio_event_type": {
       "underlying": "uint32_t",
@@ -128,7 +128,8 @@
       "char name[64]",
       "char category[128]",
       "char version[64]",
-      "uint64_t plugin_id",
+      "char clap_id[128]",
+      "uint64_t vst3_id",
       "aps_sample_format sample_formats",
       "uint32_t num_input_ports",
       "uint32_t num_output_ports",

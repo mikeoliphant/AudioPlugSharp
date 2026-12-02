@@ -16,7 +16,7 @@ extern "C" {
 #define APS_CALL
 #endif
 
-#define APS_ABI_VERSION 3u
+#define APS_ABI_VERSION 4u
 
 typedef int32_t aps_result;
 #define APS_OK ((aps_result)0) /* Success. */
@@ -151,7 +151,8 @@ typedef struct aps_plugin_info {
     char name[64];
     char category[128]; /* For example "Fx" or "Instrument|Synth". */
     char version[64];
-    uint64_t plugin_id; /* Unique 64-bit id (AudioPlugSharp's PluginID). */
+    char clap_id[128]; /* The CLAP plugin id (see PluginIds). */
+    uint64_t vst3_id; /* The unique 64-bit part of the VST3 class UID (see PluginIds). */
     aps_sample_format sample_formats;
     uint32_t num_input_ports;
     uint32_t num_output_ports;
@@ -331,18 +332,19 @@ APS_ABI_ASSERT(offsetof(aps_param_info, step_count) == 144, "aps_param_info.step
 APS_ABI_ASSERT(offsetof(aps_param_info, reserved) == 148, "aps_param_info.reserved offset");
 APS_ABI_ASSERT(sizeof(aps_param_text) == 128, "aps_param_text size");
 APS_ABI_ASSERT(offsetof(aps_param_text, text) == 0, "aps_param_text.text offset");
-APS_ABI_ASSERT(sizeof(aps_plugin_info) == 728, "aps_plugin_info size");
+APS_ABI_ASSERT(sizeof(aps_plugin_info) == 856, "aps_plugin_info size");
 APS_ABI_ASSERT(offsetof(aps_plugin_info, company) == 0, "aps_plugin_info.company offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_info, website) == 64, "aps_plugin_info.website offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_info, contact) == 320, "aps_plugin_info.contact offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_info, name) == 448, "aps_plugin_info.name offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_info, category) == 512, "aps_plugin_info.category offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_info, version) == 640, "aps_plugin_info.version offset");
-APS_ABI_ASSERT(offsetof(aps_plugin_info, plugin_id) == 704, "aps_plugin_info.plugin_id offset");
-APS_ABI_ASSERT(offsetof(aps_plugin_info, sample_formats) == 712, "aps_plugin_info.sample_formats offset");
-APS_ABI_ASSERT(offsetof(aps_plugin_info, num_input_ports) == 716, "aps_plugin_info.num_input_ports offset");
-APS_ABI_ASSERT(offsetof(aps_plugin_info, num_output_ports) == 720, "aps_plugin_info.num_output_ports offset");
-APS_ABI_ASSERT(offsetof(aps_plugin_info, reserved) == 724, "aps_plugin_info.reserved offset");
+APS_ABI_ASSERT(offsetof(aps_plugin_info, clap_id) == 704, "aps_plugin_info.clap_id offset");
+APS_ABI_ASSERT(offsetof(aps_plugin_info, vst3_id) == 832, "aps_plugin_info.vst3_id offset");
+APS_ABI_ASSERT(offsetof(aps_plugin_info, sample_formats) == 840, "aps_plugin_info.sample_formats offset");
+APS_ABI_ASSERT(offsetof(aps_plugin_info, num_input_ports) == 844, "aps_plugin_info.num_input_ports offset");
+APS_ABI_ASSERT(offsetof(aps_plugin_info, num_output_ports) == 848, "aps_plugin_info.num_output_ports offset");
+APS_ABI_ASSERT(offsetof(aps_plugin_info, reserved) == 852, "aps_plugin_info.reserved offset");
 APS_ABI_ASSERT(sizeof(aps_port_info) == 68, "aps_port_info size");
 APS_ABI_ASSERT(offsetof(aps_port_info, name) == 0, "aps_port_info.name offset");
 APS_ABI_ASSERT(offsetof(aps_port_info, num_channels) == 64, "aps_port_info.num_channels offset");

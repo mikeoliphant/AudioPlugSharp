@@ -39,8 +39,8 @@ namespace UILayoutExample
             PluginCategory = "Fx";
             PluginVersion = "1.0.0";
 
-            // Unique 64bit ID for the plugin
-            PluginID = 0x4A1D3C2B9E8F7061;
+            // Unique ID for the plugin: never change it once the plugin is released
+            PluginID = "audioplugsharp.uilayoutexample";
 
             // For the MIDI volume mapping (Initialize)
             HasMidiInput = true;
