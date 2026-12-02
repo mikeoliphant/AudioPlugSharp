@@ -38,10 +38,17 @@ public class StatusStrip : IDisposable
     readonly TextButton? audioButton;
     readonly UIElement? divider;
     IReadOnlyList<StatusItem> items = [];
-    readonly int panelHeight;
+    int panelHeight;
+    readonly int minPanelHeight;
     readonly float rowMarginForButton;
     bool disposed, open, shown = true;
     bool? pendingOpen;
+
+    // Opening: the panel reads the device first, for so long at most, so it opens at the height its lists need.
+    const double MaxOpeningSeconds = 0.3;
+
+    bool opening;
+    double openingSeconds;
 
     /// <summary>Creates the strip's window in <paramref name="parent"/>'s client area (pixels). With a panel (made
     /// once the strip's layout exists), the strip has an Audio button that opens the panel below it, set off from the
@@ -120,8 +127,9 @@ public class StatusStrip : IDisposable
 
                 panel = createPanel(this);
 
-                panel.GetSize(out _, out float measured);
-                panelHeight = DividerHeight + (int)Math.Ceiling(measured);
+                // Without any channels or MIDI inputs yet: the least it needs
+                minPanelHeight = panelHeight = DividerHeight + panel.MeasureHeight();
+                panel.HeightChanged = UpdatePanelHeight;
 
                 panel.Visible = false;
                 root.Children.Add(panel);
@@ -167,8 +175,15 @@ public class StatusStrip : IDisposable
     /// <summary>The panel opened or closed: the strip's window needs <see cref="TotalHeight"/> now.</summary>
     public event Action? OpenChanged;
 
+    /// <summary>The height the open panel needs changed, and <see cref="TotalHeight"/> with it (it was the height given),
+    /// while the strip is in the main window (detached, it resizes its own).</summary>
+    public event Action<int>? TotalHeightChanged;
+
     /// <summary>Whether the settings panel is open.</summary>
     public bool IsOpen => open;
+
+    /// <summary>Whether the settings panel is about to open (it's reading the device).</summary>
+    public bool IsOpening => opening;
 
     /// <summary>The settings panel, if the strip has one.</summary>
     public AudioSettingsPanel? Panel => panel;
@@ -176,7 +191,36 @@ public class StatusStrip : IDisposable
     /// <summary>The height the strip's window needs, in logical units: the strip, and the panel when it's open.</summary>
     public int TotalHeight => Height + (open ? panelHeight : 0);
 
-    /// <summary>Opens or closes the panel, at the start of the next tick (not while the layout handles input).</summary>
+    // The panel's lists have other items: its height follows.
+    void UpdatePanelHeight()
+    {
+        int needed = DividerHeight + panel!.MeasureHeight();
+
+        if (needed == panelHeight) return;
+
+        int oldHeight = TotalHeight, oldPixels = Pixels(oldHeight);
+
+        panelHeight = needed;
+
+        if (open && window.IsDetached)
+        {
+            int height = window.ClientHeight, newPixels = Pixels(TotalHeight);
+
+            // A window the user made higher keeps its height, if that's enough.
+            window.SetClientSize(window.ClientWidth, height > oldPixels ? Math.Max(height, newPixels) : newPixels);
+        }
+        else if (open)
+        {
+            TotalHeightChanged?.Invoke(oldHeight);
+        }
+
+        layout.UpdateLayout();
+    }
+
+    int Pixels(int units) => (int)Math.Round(units * window.Scale);
+
+    /// <summary>Opens or closes the panel, at the start of the next tick (not while the layout handles input). It opens
+    /// once it has read the device, or soon after if that takes long.</summary>
     public void SetOpen(bool value)
     {
         if (panel != null) pendingOpen = value;
@@ -214,8 +258,8 @@ public class StatusStrip : IDisposable
     /// <summary>Moves the strip's window out of the main window into one of its own, titled <paramref name="title"/>,
     /// its client area <paramref name="width"/> x <paramref name="height"/> pixels with its top left at (x, y) pixels
     /// from the main window's client area's (moved onto the screen if it doesn't fit there), owned by the main window.
-    /// The user can make it bigger (the panel's lists grow), not smaller. Returns false where windows can't
-    /// detach.</summary>
+    /// The user can make it bigger (the panel's lists grow), or less high (they show fewer rows, down to one). Its height
+    /// follows the panel's. Returns false where windows can't detach.</summary>
     public bool Detach(string title, int x, int y, int width, int height)
     {
         width = Math.Max(width, 1);
@@ -228,7 +272,7 @@ public class StatusStrip : IDisposable
         // so its first frame is already laid out so.
         ShowAudioButton(false);
 
-        if (!window.Detach(title, x, y, width, height))
+        if (!window.Detach(title, x, y, width, Math.Min(height, Pixels(Height + minPanelHeight))))
         {
             ShowAudioButton(true);
 
@@ -298,27 +342,61 @@ public class StatusStrip : IDisposable
         {
             pendingOpen = null;
 
-            if (next != open)
+            if (next && !open)
             {
-                open = next;
+                if (!opening)
+                {
+                    opening = true;
+                    openingSeconds = 0;
 
-                if (open) panel!.Refresh();
-                else panel!.StopTest();
+                    audioButton!.SetPressed(true);
+                    panel!.Refresh();
+                }
+            }
+            else if (!next && open)
+            {
+                panel!.StopTest();
 
-                panel.Visible = divider!.Visible = open;
-                audioButton!.SetPressed(open);
-                if (!open) host.ReleaseAllInput();
+                ShowPanel(false);
+            }
+            else if (opening)
+            {
+                opening = false;
 
-                layout.UpdateLayout();
-
-                OpenChanged?.Invoke();
+                audioButton!.SetPressed(false);
             }
         }
 
         // Open or not: device work started while it was open finishes.
         panel?.Tick(secondsElapsed);
 
+        if (opening)
+        {
+            openingSeconds += secondsElapsed;
+
+            if (!panel!.Busy || (openingSeconds >= MaxOpeningSeconds))
+            {
+                opening = false;
+
+                ShowPanel(true);
+            }
+        }
+
         if (shown || window.IsDetached) host.Tick((float)secondsElapsed);
+    }
+
+    void ShowPanel(bool show)
+    {
+        open = show;
+
+        panel!.Visible = divider!.Visible = open;
+        audioButton!.SetPressed(open);
+
+        if (!open) host.ReleaseAllInput();
+
+        layout.UpdateLayout();
+
+        OpenChanged?.Invoke();
     }
 
     // The mouse is the layout's (the Audio button, the panel).

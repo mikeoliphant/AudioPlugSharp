@@ -162,8 +162,8 @@ static class Program
 
                 Click(Px(20), Px(15));
 
-                driver.MouseButton(stripWindow, Px(300), Px(349), down: true);
-                driver.MouseButton(stripWindow, Px(300), Px(349), down: false);
+                driver.MouseButton(stripWindow, Px(420), Px(320), down: true);
+                driver.MouseButton(stripWindow, Px(420), Px(320), down: false);
                 Thread.Sleep(400);
 
                 Capture(stripWindow, "settings-buffer");

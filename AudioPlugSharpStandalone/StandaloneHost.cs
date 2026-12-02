@@ -594,6 +594,7 @@ public class StandaloneHost : IStandaloneHost
             };
 
             strip.OpenChanged += PanelOpenChanged;
+            strip.TotalHeightChanged += StripHeightChanged;
         }
         catch (Exception e)
         {
@@ -733,6 +734,29 @@ public class StandaloneHost : IStandaloneHost
         int height = editorOpen ? EditorPixels(editor!.EditorHeight) : 0;
 
         window!.SetClientSize(width, height + StripPixels);
+    }
+
+    // The open settings panel, in the main window, needs another height than it did: the window's height follows, and
+    // its width stays. A window the user made higher keeps its height, if that's enough (but an editor that can be
+    // resized took the room, and keeps it).
+    void StripHeightChanged(int oldStripHeight)
+    {
+        if (EditorFullscreen) return;
+
+        int editorHeight = editorOpen ? EditorPixels(editor!.EditorHeight) : 0;
+        int height = window!.ClientHeight;
+        int needed = editorHeight + StripPixels;
+
+        bool editorTakesRoom = editorOpen && editor!.CanResizeEditor;
+
+        if (!editorTakesRoom && (height > editorHeight + Pixels(oldStripHeight)))
+            needed = Math.Max(needed, height);
+
+        // The same size: the strip's room in it changes
+        if (needed == height)
+            ArrangeChildren(window.ClientWidth, height);
+        else
+            window.SetClientSize(window.ClientWidth, needed);
     }
 
     // The editor's size (pixels) when the settings panel opened.
@@ -1053,9 +1077,9 @@ public class StandaloneHost : IStandaloneHost
         if (cursor != NoRequest) editorWindow!.SetCursorVisible(cursor != 0);
         int fullscreen = Volatile.Read(ref pendingFullscreen);
 
-        // No settings window over the fullscreen editor (nor one left behind it): it closes first (at the strip's next
-        // tick), and the request waits for that.
-        if ((fullscreen != NoRequest) && ((fullscreen != 0) != editorWindow!.IsFullscreen) && stripDetached)
+        // No settings window over the fullscreen editor (nor one left behind it, nor about to open): it closes first (at
+        // the strip's next tick), and the request waits for that.
+        if ((fullscreen != NoRequest) && ((fullscreen != 0) != editorWindow!.IsFullscreen) && (stripDetached || (strip?.IsOpening == true)))
         {
             strip!.SetOpen(false);
 

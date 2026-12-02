@@ -8,8 +8,8 @@ namespace AudioPlugSharpStandalone;
 /// <summary>
 /// The audio settings, shown above the status strip when it's opened (the strip stays below as the panel's status
 /// bar), laid out as SpiceForge's audio dialog, in outlined sections: the driver, the device and its control panel, and
-/// the input and output channels; the MIDI inputs (for a plugin that takes MIDI); rate and buffer size; a test (a tone or the inputs looped back) with a level meter
-/// per chosen channel; then Cancel/OK. OK and Test apply the settings (and save them).
+/// the input and output channels; the MIDI inputs (for a plugin that takes MIDI); rate and buffer size; a test (a tone or
+/// the inputs looped back) with a level meter per chosen channel beside it; then Cancel/OK. OK and Test apply the settings (and save them).
 ///
 /// Device work (looking for devices, reading one, applying, the test, the control panel) runs off the UI thread, one
 /// step at a time, with a message saying what it waits for; each step's result is used on the UI thread, in
@@ -20,8 +20,11 @@ public class AudioSettingsPanel : VerticalStack
     /// <summary>The narrowest the panel lays out well, in logical units: the window widens to it while it's open.</summary>
     public const int MinWidth = 520;
 
-    const int RowHeight = 34, HeaderHeight = 28, ChannelsHeight = 4 * 29, MidiHeight = 3 * 29, LineHeight = 28, ButtonsHeight = 36;
-    const int Spacing = 8, LabelWidth = 90, LabelIndent = 6, MeterWidth = 40, MeterHeight = 10;
+    const int RowHeight = 34, HeaderHeight = 28, ButtonsHeight = 36;
+    // The most rows the channel and MIDI lists ask for: beyond that, they scroll.
+    const int MaxListRows = 4;
+
+    const int Spacing = 8, LabelWidth = 90, LabelIndent = 6, MeterHeight = 10;
 
     readonly AudioEngine engine;
     readonly IAudioClient mainClient;
@@ -36,7 +39,7 @@ public class AudioSettingsPanel : VerticalStack
     readonly CheckList<string> inputs = new(StringComparer.OrdinalIgnoreCase), outputs = new(StringComparer.OrdinalIgnoreCase);
     readonly CheckList<string> midiInputs = new(StringComparer.OrdinalIgnoreCase);
     readonly MeterRow inputMeters = new(), outputMeters = new();
-    readonly TextBlock message;
+    readonly FittedTextBlock message;
 
     AudioDeviceInfo? info;
     AudioTestClient? testClient;
@@ -82,17 +85,25 @@ public class AudioSettingsPanel : VerticalStack
         inputs.CheckAction = () => inputMeters.SetChannels(inputs.Checked);
         outputs.CheckAction = () => outputMeters.SetChannels(outputs.Checked);
 
-        signal.SetItems([("Tone, 440 Hz", AudioTestSignal.Tone), ("Inputs, looped back", AudioTestSignal.Inputs)]);
+        signal.SetItems([("Tone", AudioTestSignal.Tone), ("Inputs", AudioTestSignal.Inputs)]);
         signal.HorizontalAlignment = EHorizontalAlignment.Left;
+        // As wide as the item shown
+        signal.SelectAction = () => Layout.Current.UpdateLayout();
 
-        // The device and its channels.
-        var headers = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = HeaderHeight, ChildrenEqualSize = true };
+        // The device and its channels: the headers and the lists ask for no width, so stretched, each takes half.
+        var headers = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = HeaderHeight, ChildSpacing = Spacing };
 
         foreach (string header in new[] { "Inputs", "Outputs" })
         {
-            TextBlock text = Text(header, Layout.Current.Theme.MutedText);
-            text.Margin = new LayoutPadding(LabelIndent, 0, 0, 0);
-            headers.Children.Add(text);
+            headers.Children.Add(new FittedTextBlock
+            {
+                Text = header,
+                TextColor = Layout.Current.Theme.MutedText,
+                RequestTextWidth = false,
+                HorizontalAlignment = EHorizontalAlignment.Stretch,
+                VerticalAlignment = EVerticalAlignment.Center,
+                Margin = new LayoutPadding(LabelIndent, 0, 0, 0)
+            });
         }
 
         foreach (CheckList<string> list in new[] { inputs, outputs, midiInputs })
@@ -106,22 +117,12 @@ public class AudioSettingsPanel : VerticalStack
         {
             HorizontalAlignment = EHorizontalAlignment.Stretch,
             VerticalAlignment = EVerticalAlignment.Stretch,
-            DesiredHeight = ChannelsHeight,
-            ChildrenEqualSize = true,
+            ChildSpacing = Spacing,
         };
-        // Each fills its half of the row
-        channels.Children.Add(new Frame(inputs)
-        {
-            HorizontalAlignment = EHorizontalAlignment.Stretch,
-            VerticalAlignment = EVerticalAlignment.Stretch,
-            Margin = new LayoutPadding(0, 0, Spacing, 0)
-        });
-        channels.Children.Add(new Frame(outputs)
-        {
-            HorizontalAlignment = EHorizontalAlignment.Stretch,
-            VerticalAlignment = EVerticalAlignment.Stretch,
-            Margin = new LayoutPadding(0, 0, Spacing, 0)
-        });
+
+        // Both as high as the longer list
+        channels.Children.Add(new Frame(inputs) { HorizontalAlignment = EHorizontalAlignment.Stretch, VerticalAlignment = EVerticalAlignment.Stretch });
+        channels.Children.Add(new Frame(outputs) { HorizontalAlignment = EHorizontalAlignment.Stretch, VerticalAlignment = EVerticalAlignment.Stretch });
 
         Children.Add(GrowingSection(Row("Driver", driver), Row("Device", device, controlPanel), headers, channels));
 
@@ -138,30 +139,89 @@ public class AudioSettingsPanel : VerticalStack
             {
                 HorizontalAlignment = EHorizontalAlignment.Stretch,
                 VerticalAlignment = EVerticalAlignment.Stretch,
-                DesiredHeight = MidiHeight,
             };
 
             Children.Add(GrowingSection(midiHeader, midiList));
         }
 
-        // The format.
-        Children.Add(Section(Row("Rate", rate), Row("Buffer", buffer)));
+        // The format: the rate and buffer size, half the row each. Their widths depend on what they show, so they need
+        // equal sizes, and margins for the gap: ChildSpacing doesn't work with ChildrenEqualSize yet (UILayout).
+        HorizontalStack rateRow = Row("Rate", rate);
+        rateRow.Margin = new LayoutPadding(0, 0, Spacing / 2, 0);
 
-        // The test, and the chosen channels' levels.
-        var testRow = new HorizontalStack { DesiredHeight = RowHeight, ChildSpacing = Spacing };
+        HorizontalStack bufferRow = Row("Buffer", buffer, alignLabel: false);
+        bufferRow.Margin = new LayoutPadding(Spacing / 2, 0, 0, 0);
+
+        var format = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, ChildrenEqualSize = true };
+        format.Children.Add(rateRow);
+        format.Children.Add(bufferRow);
+
+        Children.Add(Section(format));
+
+        // The test, then the chosen channels' levels in the rest of the row.
+        var testRow = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = RowHeight, ChildSpacing = Spacing };
         testRow.Children.Add(test);
         testRow.Children.Add(signal);
+        testRow.Children.Add(Text("In", Layout.Current.Theme.Text));
+        testRow.Children.Add(inputMeters);
+        testRow.Children.Add(Text("Out", Layout.Current.Theme.Text));
+        testRow.Children.Add(outputMeters);
 
-        Children.Add(Section(testRow, Row("In", inputMeters), Row("Out", outputMeters)));
+        Children.Add(Section(testRow));
 
-        message = Text("", Layout.Current.Theme.Warning);
-        message.DesiredHeight = LineHeight;
-        Children.Add(message);
+        // The message, cut short if it's too long for the room beside the buttons (all of it is in its tooltip).
+        message = new FittedTextBlock
+        {
+            HorizontalAlignment = EHorizontalAlignment.Stretch,
+            VerticalAlignment = EVerticalAlignment.Center,
+            RequestTextWidth = false,
+            Margin = new LayoutPadding(LabelIndent, 0, 0, 0)
+        };
 
-        var buttons = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Right, DesiredHeight = ButtonsHeight, ChildSpacing = Spacing };
+        var buttons = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = ButtonsHeight, ChildSpacing = Spacing };
+        buttons.Children.Add(message);
         buttons.Children.Add(Button("Cancel", Cancel));
         buttons.Children.Add(new TextButton("OK", Ok) { Primary = true });
         Children.Add(buttons);
+
+        SizeLists(MaxListRows);
+    }
+
+    /// <summary>Called when the lists' items changed, and so maybe the height the panel needs.</summary>
+    public Action? HeightChanged { get; set; }
+
+    /// <summary>The height the panel needs for its lists' items now, in logical units.</summary>
+    public int MeasureHeight()
+    {
+        SizeLists(MaxListRows);
+
+        GetSize(out _, out float height);
+
+        return (int)Math.Ceiling(height);
+    }
+
+    // As high as their items, up to a number of rows: a list scrolls, so it has no height of its own.
+    void SizeLists(int maxRows)
+    {
+        foreach (CheckList<string> list in new[] { inputs, outputs, midiInputs })
+            list.DesiredHeight = MathF.Ceiling(Math.Clamp(list.ItemCount, 1, maxRows) * list.ItemHeight);
+    }
+
+    // With less room than the panel needs, the lists show fewer rows, so the buttons stay in view. (A unit's leeway: the
+    // window's height is in whole pixels.)
+    public override void UpdateContentLayout()
+    {
+        for (int rows = MaxListRows; rows > 0; rows--)
+        {
+            SizeLists(rows);
+
+            GetSize(out _, out float needed);
+
+            if (needed <= LayoutBounds.Height + 1)
+                break;
+        }
+
+        base.UpdateContentLayout();
     }
 
     // An outlined group of rows.
@@ -186,14 +246,18 @@ public class AudioSettingsPanel : VerticalStack
         return new Section(stack) { VerticalAlignment = EVerticalAlignment.Stretch };
     }
 
-    // A label, then the content taking the rest of the row (but what's beside it).
-    static HorizontalStack Row(string label, UIElement content, UIElement? side = null)
+    // A label, then the content taking the rest of the row (but what's beside it). The label is as wide as the other
+    // rows', so their contents line up, unless alignLabel is false.
+    static HorizontalStack Row(string label, UIElement content, UIElement? side = null, bool alignLabel = true)
     {
         var row = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = RowHeight, ChildSpacing = Spacing };
 
         TextBlock text = Text(label, Layout.Current.Theme.Text);
-        text.DesiredWidth = LabelWidth - Spacing - LabelIndent;
         text.Margin = new LayoutPadding(LabelIndent, 0, 0, 0);
+
+        if (alignLabel)
+            text.DesiredWidth = LabelWidth - Spacing - LabelIndent;
+
         row.Children.Add(text);
 
         if (content.HorizontalAlignment != EHorizontalAlignment.Left) content.HorizontalAlignment = EHorizontalAlignment.Stretch;
@@ -268,8 +332,6 @@ public class AudioSettingsPanel : VerticalStack
 
         message.Text = text;
         message.TextColor = busy ? Layout.Current.Theme.MutedText : Layout.Current.Theme.Warning;
-
-        Layout.Current.UpdateLayout();
     }
 
     /// <summary>[UI thread] Carries on with device work that finished, and updates the meters. Call every frame, open
@@ -426,14 +488,14 @@ public class AudioSettingsPanel : VerticalStack
 
         controlPanel.Visible = info?.ControlPanel ?? false;
 
-        if (info == null)
-            rate.SetItems([("The device's", (int?)null)]);
-        else
-            rate.SetItems([($"The device's ({FormatRate(info.DefaultSampleRate)})", null), .. info.SampleRates.Select(r => (FormatRate(r), (int?)r))]);
+        // Auto: the device's own rate
+        rate.SetItems([("Auto", (int?)null), .. (info?.SampleRates ?? []).Select(r => (FormatRate(r), (int?)r))]);
 
         rate.SelectValue(r => r == wantedRate);
 
         ShowBufferSizes(wantedBuffer);
+
+        HeightChanged?.Invoke();
     }
 
     // The device's MIDI inputs, the chosen ones checked; chosen ones it doesn't have are shown as not connected, if asked
@@ -455,16 +517,13 @@ public class AudioSettingsPanel : VerticalStack
     // A device's channels as check list items (the name is the value).
     static IEnumerable<(string, string)> Channels(IReadOnlyList<string>? names) => (names ?? []).Select(n => (n, n));
 
-    // The buffer sizes, in samples and milliseconds at the chosen rate.
+    // The buffer sizes, in samples and milliseconds at the chosen rate. Auto: the device's own size.
     void ShowBufferSizes(int? wanted)
     {
         double sampleRate = rate.Value ?? info?.DefaultSampleRate ?? 48000;
         string Ms(int samples) => $"{samples / sampleRate * 1000:0.0} ms";
 
-        if (info == null)
-            buffer.SetItems([("The device's", (int?)null)]);
-        else
-            buffer.SetItems([($"The device's ({info.DefaultBufferSize}, {Ms(info.DefaultBufferSize)})", null), .. info.BufferSizes.Select(b => ($"{b} samples ({Ms(b)})", (int?)b))]);
+        buffer.SetItems([("Auto", (int?)null), .. (info?.BufferSizes ?? []).Select(b => ($"{b} ({Ms(b)})", (int?)b))]);
 
         buffer.SelectValue(b => b == wanted);
 
@@ -608,7 +667,7 @@ public class AudioSettingsPanel : VerticalStack
         Layout.Current.UpdateLayout();
     }
 
-    /// <summary>A level meter per chosen channel. Shown always; levels while the test runs, on the channels it opened.</summary>
+    /// <summary>A level meter per chosen channel, sharing the row's width. Shown always; levels while the test runs, on the channels it opened.</summary>
     class MeterRow : HorizontalStack
     {
         List<string> names = [];
@@ -617,7 +676,7 @@ public class AudioSettingsPanel : VerticalStack
         {
             ChildSpacing = 3;
             VerticalAlignment = EVerticalAlignment.Center;
-            HorizontalAlignment = EHorizontalAlignment.Left;
+            HorizontalAlignment = EHorizontalAlignment.Stretch;
         }
 
         public void SetChannels(List<string> channels)
@@ -627,7 +686,7 @@ public class AudioSettingsPanel : VerticalStack
             Children.Clear();
 
             foreach (string name in names)
-                Children.Add(new LevelMeter { DesiredWidth = MeterWidth, DesiredHeight = MeterHeight });
+                Children.Add(new LevelMeter { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = MeterHeight });
 
             Layout.Current.UpdateLayout();
         }
