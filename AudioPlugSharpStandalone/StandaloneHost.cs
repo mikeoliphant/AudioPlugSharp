@@ -1040,7 +1040,7 @@ public class StandaloneHost : IStandaloneHost
         }
 
         if (changed)
-            strip.Show(StatusStrip.Describe(audioState, engine.Config, processing ? loadPercent : double.NaN, Interlocked.Read(ref dropouts)));
+            strip.Show(StatusStrip.Describe(audioState, processing ? loadPercent : double.NaN, Interlocked.Read(ref dropouts)));
 
         strip.Tick(secondsElapsed);
     }

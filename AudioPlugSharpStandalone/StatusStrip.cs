@@ -7,8 +7,9 @@ using UILayout;
 
 namespace AudioPlugSharpStandalone;
 
-/// <summary>One thing the status strip shows. A warning is drawn in amber.</summary>
-public readonly record struct StatusItem(string Text, bool Warning = false);
+/// <summary>One thing the status strip shows. A warning is drawn in amber. With a short text, it's cut toward that before
+/// other items lose any room.</summary>
+public readonly record struct StatusItem(string Text, bool Warning = false, string? ShortText = null, string? ToolTip = null);
 
 /// <summary>
 /// The strip along the bottom of the standalone's window: the audio device and how it's running, and an Audio button at
@@ -25,6 +26,9 @@ public class StatusStrip : IDisposable
 
     static readonly UIColor Background = new(36, 38, 44), TextColor = new(196, 200, 208), WarningColor = new(255, 180, 60);
     const float Spacing = 18, Margin = 8;
+
+    // The device's name is cut toward this many characters when the strip's items don't all fit.
+    const int MaxDeviceLength = 10;
 
     // The Audio button's room above and below it in the strip.
     const int ButtonInset = 3;
@@ -325,10 +329,23 @@ public class StatusStrip : IDisposable
         items = newItems;
 
         // All of them: the row decides, as it's laid out, which fit (and so follows resizes on its own).
-        row.Children.Clear();
+        // The texts are kept and changed, not made again: that would restart the tooltip of the one under the mouse.
+        while (row.Children.Count > items.Count)
+            row.Children.RemoveAt(row.Children.Count - 1);
 
-        foreach (StatusItem item in items)
-            row.Children.Add(new FittedTextBlock { Text = item.Text, TextColor = item.Warning ? WarningColor : TextColor });
+        while (row.Children.Count < items.Count)
+            row.Children.Add(new StatusText());
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            StatusItem item = items[i];
+            var itemText = (StatusText)row.Children[i];
+
+            itemText.Text = item.Text;
+            itemText.ShortText = item.ShortText;
+            itemText.ToolTip = item.ToolTip;
+            itemText.TextColor = item.Warning ? WarningColor : TextColor;
+        }
 
         layout.UpdateLayout();
     }
@@ -454,18 +471,18 @@ public class StatusStrip : IDisposable
 
     /// <summary>
     /// The audio engine's state as status items, most important first: a warning when the configured device isn't the
-    /// one running, the device, its rate, buffer size and latency, the plugin's load (percent of each block's time; NaN
-    /// if not known yet) and dropouts.
+    /// one running (the reason is its tooltip), or the device, its rate and buffer size (with its latency); the plugin's
+    /// load (percent of each block's time; NaN if not known yet) and dropouts.
     /// </summary>
-    public static List<StatusItem> Describe(AudioState state, AudioConfig config, double loadPercent, long dropouts)
+    public static List<StatusItem> Describe(AudioState state, double loadPercent, long dropouts)
     {
         var result = new List<StatusItem>();
         bool onClock = state.Driver == ClockDriver.Name;
 
         if (state.Fallback)
-            result.Add(new StatusItem($"{config.Driver} device unavailable: on the internal clock", Warning: true));
+            result.Add(new StatusItem("Device unavailable", Warning: true, ToolTip: state.Error));
         else if (onClock && state.Error != null)
-            result.Add(new StatusItem("Audio device stopped: on the internal clock", Warning: true));
+            result.Add(new StatusItem("Device stopped", Warning: true, ToolTip: state.Error));
 
         if (onClock)
         {
@@ -473,41 +490,95 @@ public class StatusStrip : IDisposable
         }
         else
         {
-            result.Add(new StatusItem(state.Device != null ? $"{state.Driver}: {state.Device}" : state.Driver));
+            result.Add(DeviceItem(state.Driver, state.Device));
         }
 
         double rate = state.Format?.SampleRate ?? 0;
 
-        if (rate > 0)
+        // The internal clock's aren't a device's
+        if (!onClock && rate > 0)
         {
             result.Add(new StatusItem($"{rate / 1000:0.#} kHz"));
 
             if (state.BufferSize > 0)
-                result.Add(new StatusItem($"{state.BufferSize / rate * 1000:0.0} ms buffer"));
+            {
+                // The latency: input and output, if the device reports it
+                int latency = state.InputLatency + state.OutputLatency;
+                string ms = latency > 0 ? $" ({latency / rate * 1000:0.0} ms)" : "";
 
-            int latency = state.InputLatency + state.OutputLatency;
-            if (!onClock && latency > 0)
-                result.Add(new StatusItem($"latency {latency / rate * 1000:0.0} ms"));
+                result.Add(new StatusItem($"{state.BufferSize} samples{ms}"));
+            }
         }
 
         if (state.Running && !double.IsNaN(loadPercent))
-            result.Add(new StatusItem($"load {loadPercent:0}%", Warning: loadPercent >= 80));
+            result.Add(new StatusItem($"Load {loadPercent:0}%", Warning: loadPercent >= 80));
         if (dropouts > 0)
             result.Add(new StatusItem(dropouts == 1 ? "1 dropout" : $"{dropouts} dropouts", Warning: true));
 
         return result;
     }
+
+    static StatusItem DeviceItem(string driver, string? device)
+    {
+        if (device == null)
+            return new StatusItem(driver);
+
+        string? shortText = device.Length > MaxDeviceLength ? $"{driver}: {device[..MaxDeviceLength].TrimEnd()}..." : null;
+
+        return new StatusItem($"{driver}: {device}", ShortText: shortText);
+    }
+}
+
+/// <summary>An item's text in the strip, and the shorter one it can be cut toward (see <see cref="StatusRow"/>).</summary>
+class StatusText : FittedTextBlock
+{
+    public string? ShortText { get; set; }
 }
 
 /// <summary>
-/// The strip's items in priority order: those that fit at their full width, then the first that doesn't, cut short with
-/// "..." in the room left (a <see cref="FittedTextBlock"/> does the cutting); the rest are hidden. Decided as the row is
-/// laid out, so it follows resizes and new items without being asked.
+/// The strip's items in priority order. If they don't all fit, those with a short text are cut first, by no more than
+/// they need and no further than it. Then: those that fit at that width, then the first that doesn't, cut short with "..."
+/// in the room left (a <see cref="FittedTextBlock"/> does the cutting); the rest are hidden. Decided as the row is laid
+/// out, so it follows resizes and new items without being asked.
 /// </summary>
 class StatusRow : HorizontalStack
 {
+    // The items with a short text at the width that makes all the items fit, if their short texts allow it.
+    void CutToShortTexts()
+    {
+        float overflow = ChildSpacing * (children.Count - 1) - ContentBounds.Width;
+
+        foreach (UIElement child in children)
+        {
+            child.DesiredWidth = 0;
+            child.GetSize(out float width, out _);
+
+            overflow += width;
+        }
+
+        foreach (UIElement child in children)
+        {
+            if ((overflow <= 0) || child is not StatusText { ShortText: string shortText } item)
+                continue;
+
+            item.GetSize(out float width, out _);
+            item.TextFont.MeasureString(shortText, out float shortWidth, out _);
+
+            // Whole units, so rounding never cuts another item
+            float cutWidth = Math.Max(MathF.Ceiling(shortWidth), MathF.Floor(width - overflow));
+
+            if (cutWidth >= width)
+                continue;
+
+            item.DesiredWidth = cutWidth;
+            overflow -= width - cutWidth;
+        }
+    }
+
     public override void UpdateContentLayout()
     {
+        CutToShortTexts();
+
         float used = 0;
         bool full = false;
 

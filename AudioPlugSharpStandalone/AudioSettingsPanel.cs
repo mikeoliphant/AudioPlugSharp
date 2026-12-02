@@ -80,7 +80,6 @@ public class AudioSettingsPanel : VerticalStack
 
         driver.SelectAction = DriverChanged;
         device.SelectAction = DeviceChanged;
-        rate.SelectAction = () => ShowBufferSizes(buffer.Value);
 
         inputs.CheckAction = () => inputMeters.SetChannels(inputs.Checked);
         outputs.CheckAction = () => outputMeters.SetChannels(outputs.Checked);
@@ -517,13 +516,10 @@ public class AudioSettingsPanel : VerticalStack
     // A device's channels as check list items (the name is the value).
     static IEnumerable<(string, string)> Channels(IReadOnlyList<string>? names) => (names ?? []).Select(n => (n, n));
 
-    // The buffer sizes, in samples and milliseconds at the chosen rate. Auto: the device's own size.
+    // The buffer sizes, in samples. Auto: the device's own size.
     void ShowBufferSizes(int? wanted)
     {
-        double sampleRate = rate.Value ?? info?.DefaultSampleRate ?? 48000;
-        string Ms(int samples) => $"{samples / sampleRate * 1000:0.0} ms";
-
-        buffer.SetItems([("Auto", (int?)null), .. (info?.BufferSizes ?? []).Select(b => ($"{b} ({Ms(b)})", (int?)b))]);
+        buffer.SetItems([("Auto", (int?)null), .. (info?.BufferSizes ?? []).Select(b => ($"{b}", (int?)b))]);
 
         buffer.SelectValue(b => b == wanted);
 
