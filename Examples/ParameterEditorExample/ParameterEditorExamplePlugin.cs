@@ -83,6 +83,8 @@ namespace ParameterEditorExample
             {
                 ID = "bypass",
                 Name = "Bypass",
+                // Crossfaded, so it doesn't click
+                RampTime = 0.02,
             });
 
             AddParameter(outputGain = new DecibelParameter
@@ -105,6 +107,7 @@ namespace ParameterEditorExample
             float driveGain = (float)AudioPluginParameter.DBToLinear(drive.ProcessValue);
             float outGain = (float)AudioPluginParameter.DBToLinear(outputGain.ProcessValue);
             float toneCoefficient = ToneCoefficient(tone.ProcessValue);
+            float wet = bypass.IsOn ? 0 : 1;
             float state = lowPass;
 
             // Sample-accurate parameters: each stretch runs up to the host's next change point, and the continuous
@@ -120,9 +123,10 @@ namespace ParameterEditorExample
                 bool toneRamp = tone.NeedInterpolationUpdate;
                 bool outputRamp = outputGain.NeedInterpolationUpdate;
 
-                // The switches take their value for the stretch
+                bool bypassRamp = bypass.NeedInterpolationUpdate;
+
+                // The mode takes its value for the stretch
                 DriveMode shape = mode.Value;
-                bool bypassed = bypass.IsOn;
 
                 for (int i = currentSample; i < nextSample; i++)
                 {
@@ -135,8 +139,11 @@ namespace ParameterEditorExample
                     if (outputRamp)
                         outGain = (float)AudioPluginParameter.DBToLinear(outputGain.GetInterpolatedProcessValue(i));
 
+                    if (bypassRamp)
+                        wet = 1 - (float)bypass.GetInterpolatedProcessValue(i);
+
                     // The same on both sides
-                    if (bypassed)
+                    if (wet == 0)
                     {
                         outLeft[i] = outRight[i] = inSamples[i];
 
@@ -145,7 +152,7 @@ namespace ParameterEditorExample
 
                     state += toneCoefficient * (Shape(inSamples[i] * driveGain, shape) - state);
 
-                    outLeft[i] = outRight[i] = state * outGain;
+                    outLeft[i] = outRight[i] = (inSamples[i] * (1 - wet)) + (state * outGain * wet);
                 }
 
                 currentSample = nextSample;

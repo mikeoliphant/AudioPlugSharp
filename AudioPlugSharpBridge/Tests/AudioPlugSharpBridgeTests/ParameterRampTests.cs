@@ -39,6 +39,87 @@ public class ParameterRampTests
         return values;
     }
 
+    // ---- A switch with a RampTime ----------------------------------------------------------------------------------
+
+    // Ramping over 192 samples (0.004 s at 48 kHz, the rate before a host)
+    static BoolParameter Switch()
+    {
+        var p = new BoolParameter { ID = "s", Name = "S", RampTime = 0.004 };
+
+        p.ResetParameterChange();
+
+        return p;
+    }
+
+    [Fact]
+    public void A_switch_ramps_from_its_point_across_blocks()
+    {
+        var p = Switch();
+
+        double[] first = Block(p, 1, offset: 28);
+
+        Assert.True(p.IsOn);
+        Assert.Equal(0, first[0], 9);
+        Assert.Equal(0, first[28], 9);
+        Assert.Equal(50.0 / 192, first[78], 9);
+
+        double[] second = Block(p);
+
+        Assert.Equal(100.0 / 192, second[0], 9);
+        Assert.Equal(1, second[92], 9);
+        Assert.Equal(1, second[Frames - 1], 9);
+
+        Block(p);
+
+        Assert.False(p.NeedInterpolationUpdate);
+    }
+
+    [Fact]
+    public void A_switch_turned_back_midway_goes_back_from_where_it_is()
+    {
+        var p = Switch();
+
+        Block(p, 1, offset: 0);
+
+        // The samples up to the point are still on the first ramp
+        double[] values = Block(p, 0, offset: 32);
+
+        Assert.Equal(128.0 / 192, values[0], 9);
+        Assert.Equal(160.0 / 192, values[32], 9);
+        Assert.Equal(159.0 / 192, values[31], 9);
+        Assert.True(values[33] < values[32]);
+        Assert.False(p.IsOn);
+
+        Block(p);
+        values = Block(p);
+
+        Assert.Equal(0, values[Frames - 1], 9);
+    }
+
+    [Fact]
+    public void A_switch_s_repeated_points_dont_restart_its_ramp()
+    {
+        var p = Switch();
+
+        Block(p, 1, offset: 0);
+        double[] values = Block(p, 1, offset: 0);
+
+        Assert.Equal(1, values[64], 9);
+    }
+
+    [Fact]
+    public void A_switch_without_a_ramp_time_switches_on_its_sample()
+    {
+        var p = Switch();
+
+        p.RampTime = 0;
+
+        double[] values = Block(p, 1, offset: 28);
+
+        Assert.Equal(0, values[27], 9);
+        Assert.Equal(1, values[28], 9);
+    }
+
     // ---- Automation: sample-accurate ------------------------------------------------------------------------------
 
     [Fact]

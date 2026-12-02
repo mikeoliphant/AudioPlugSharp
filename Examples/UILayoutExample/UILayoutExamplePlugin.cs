@@ -7,10 +7,10 @@ using UILayout;
 namespace UILayoutExample
 {
     /// <summary>
-    /// Gain and mute, mono in and stereo out, with an embedded UILayout editor showing AudioPlugSharpUILayout's
-    /// parameter controls: the gain as a knob, a vertical slider and a horizontal slider, the mute as a switch (each
-    /// sends edit gestures to the host, pops its value in while it changes, and follows the parameter's edit value, so
-    /// the gain controls follow each other and host automation), and an output level meter fed from the audio thread.
+    /// Gain, pan and mute, mono in and stereo out, with an embedded UILayout editor showing AudioPlugSharpUILayout's
+    /// parameter controls: the gain and pan as knobs, the mute as a switch (each sends edit gestures to the host, pops
+    /// its value in while it changes (not the switch), and follows the parameter's edit value, so host automation), and
+    /// left and right output level meters fed from the audio thread.
     /// Its header's icon is an image of its own (Images/Wave.svg), in one set of sheets with UILayout's and
     /// AudioPlugSharpUILayout's images (see the project file and CreateEditorLayout).
     /// </summary>
@@ -19,20 +19,23 @@ namespace UILayoutExample
         FloatAudioIOPort input;
         FloatAudioIOPort output;
         AudioPluginParameter gain;
+        AudioPluginParameter pan;
         BoolParameter mute;
 
-        // Output peak, written by the audio thread (as float bits) and read by the editor
-        int peakBits;
+        // Output peaks, written by the audio thread (as float bits) and read by the editor
+        int leftPeakBits;
+        int rightPeakBits;
 
         ParameterControl[] controls;
-        LevelMeter meter;
+        LevelMeter leftMeter;
+        LevelMeter rightMeter;
 
         public UILayoutExamplePlugin()
         {
             Company = "AudioPlugSharp";
             Website = "github.com/mikeoliphant/AudioPlugSharp";
             Contact = "";
-            PluginName = "UILayout Gain";
+            PluginName = "UILayout Example";
             PluginCategory = "Fx";
             PluginVersion = "1.0.0";
 
@@ -63,11 +66,23 @@ namespace UILayoutExample
                 ValueFormat = "{0:0.0}dB",
             });
 
-            // On or off (hosts show it as Off and On)
+            // -1 (left) to 1 (right)
+            AddParameter(pan = new AudioPluginParameter
+            {
+                ID = "pan",
+                Name = "Pan",
+                MinValue = -1,
+                MaxValue = 1,
+                DefaultValue = 0,
+                ValueFormat = "{0:0.00}",
+            });
+
+            // On or off (hosts show it as Off and On), fading so it doesn't click
             AddParameter(mute = new BoolParameter
             {
                 ID = "mute",
                 Name = "Mute",
+                RampTime = 0.02,
             });
 
             // MIDI volume (CC 7) controls the gain
@@ -80,15 +95,17 @@ namespace UILayoutExample
         {
             base.Process();
 
-            // Sample-accurate gain: ramp between the host's change points (one value per block would step at every
+            // Sample-accurate gain, pan and mute: ramp between the host's change points (one value per block would step at every
             // block boundary while the control moves - audible as crackle)
             ReadOnlySpan<float> inSamples = input.GetAudioBuffer(0);
             Span<float> outLeft = output.GetAudioBuffer(0);
             Span<float> outRight = output.GetAudioBuffer(1);
 
             float linearGain = (float)AudioPluginParameter.DBToLinear(gain.ProcessValue);
+            float panValue = (float)pan.ProcessValue;
             float muteGain = mute.IsOn ? 0 : 1;
-            float peak = 0;
+            float leftPeak = 0;
+            float rightPeak = 0;
 
             int currentSample = 0;
             int nextSample;
@@ -97,27 +114,42 @@ namespace UILayoutExample
             {
                 nextSample = Host.ProcessEvents();
 
-                bool ramp = gain.NeedInterpolationUpdate;
+                bool rampGain = gain.NeedInterpolationUpdate;
+                bool rampPan = pan.NeedInterpolationUpdate;
+                bool rampMute = mute.NeedInterpolationUpdate;
 
                 for (int i = currentSample; i < nextSample; i++)
                 {
-                    if (ramp)
+                    if (rampGain)
                         linearGain = (float)AudioPluginParameter.DBToLinear(gain.GetInterpolatedProcessValue(i));
+
+                    if (rampPan)
+                        panValue = (float)pan.GetInterpolatedProcessValue(i);
+
+                    if (rampMute)
+                        muteGain = 1 - (float)mute.GetInterpolatedProcessValue(i);
 
                     float sample = inSamples[i] * linearGain * muteGain;
 
-                    // The same on both sides
-                    outLeft[i] = sample;
-                    outRight[i] = sample;
+                    // Full level on both sides in the center; panning turns the other side down
+                    outLeft[i] = sample * Math.Min(1, 1 - panValue);
+                    outRight[i] = sample * Math.Min(1, 1 + panValue);
 
-                    peak = Math.Max(peak, Math.Abs(sample));
+                    leftPeak = Math.Max(leftPeak, Math.Abs(outLeft[i]));
+                    rightPeak = Math.Max(rightPeak, Math.Abs(outRight[i]));
                 }
 
                 currentSample = nextSample;
             }
             while (nextSample < inSamples.Length);
 
-            // Keep the highest peak until the editor takes it
+            KeepPeak(ref leftPeakBits, leftPeak);
+            KeepPeak(ref rightPeakBits, rightPeak);
+        }
+
+        // Keeps the highest peak until the editor takes it
+        static void KeepPeak(ref int peakBits, float peak)
+        {
             int bits = BitConverter.SingleToInt32Bits(peak);
             int seen;
 
@@ -141,22 +173,37 @@ namespace UILayoutExample
             // Colors from the layout's theme, as the AudioPlugSharpUILayout controls take theirs
             UITheme theme = Layout.Current.Theme;
 
-            VerticalStack root = new VerticalStack
+            Dock root = new Dock
             {
-                HorizontalAlignment = EHorizontalAlignment.Stretch,
-                VerticalAlignment = EVerticalAlignment.Stretch,
                 BackgroundColor = theme.Background,
-                Padding = new LayoutPadding(16),
+            };
+
+            // A box centered in the editor: the title and controls, and the meters beside them
+            HorizontalStack main = new HorizontalStack
+            {
+                ChildSpacing = 24,
+            };
+
+            root.Children.Add(new Frame(main)
+            {
+                HorizontalAlignment = EHorizontalAlignment.Center,
+                VerticalAlignment = EVerticalAlignment.Center,
+                ContentPadding = new LayoutPadding(16),
+            });
+
+            VerticalStack left = new VerticalStack
+            {
                 ChildSpacing = 12,
             };
+            main.Children.Add(left);
 
             // A header: the plugin's own icon (tinted in the accent color) and its name
             HorizontalStack header = new HorizontalStack
             {
-                HorizontalAlignment = EHorizontalAlignment.Stretch,
+                HorizontalAlignment = EHorizontalAlignment.Center,
                 ChildSpacing = 8,
             };
-            root.Children.Add(header);
+            left.Children.Add(header);
 
             header.Children.Add(new ImageElement(Layout.Current.GetImage("UILayoutExample.Wave"))
             {
@@ -170,48 +217,78 @@ namespace UILayoutExample
                 TextColor = theme.Text,
             });
 
-            // The gain as a named knob and an unnamed vertical slider, the mute as a named switch
-            HorizontalStack top = new HorizontalStack
+            HorizontalStack controlRow = new HorizontalStack
             {
-                HorizontalAlignment = EHorizontalAlignment.Stretch,
+                HorizontalAlignment = EHorizontalAlignment.Center,
                 ChildSpacing = 24,
             };
-            root.Children.Add(top);
+            left.Children.Add(controlRow);
 
-            ParameterControl gainKnob = ParameterControl.Knob(gain);
-            ParameterControl gainFader = ParameterControl.Slider(gain, vertical: true);
-            ParameterControl muteSwitch = ParameterControl.Switch(mute);
-            gainFader.ShowName = false;
+            controls = new ParameterControl[] { ParameterControl.Knob(gain), ParameterControl.Knob(pan), ParameterControl.Switch(mute) };
 
-            top.Children.Add(gainKnob);
-            top.Children.Add(gainFader);
-            top.Children.Add(muteSwitch);
+            foreach (ParameterControl control in controls)
+                controlRow.Children.Add(control);
 
-            // The gain again as a horizontal slider across the editor
-            ParameterControl gainSlider = ParameterControl.Slider(gain);
-            gainSlider.ShowName = false;
-            root.Children.Add(gainSlider);
-
-            controls = new ParameterControl[] { gainKnob, gainFader, muteSwitch, gainSlider };
-
-            root.Children.Add(meter = new LevelMeter
+            // The meters, as high as the title and controls
+            HorizontalStack meters = new HorizontalStack
             {
-                HorizontalAlignment = EHorizontalAlignment.Stretch,
-                DesiredHeight = 16,
-            });
+                VerticalAlignment = EVerticalAlignment.Stretch,
+                ChildSpacing = 4,
+            };
+            main.Children.Add(meters);
+
+            leftMeter = AddMeter(meters, "L");
+            rightMeter = AddMeter(meters, "R");
 
             SyncControls();
 
             return root;
         }
 
+        // A meter with its label above it
+        static LevelMeter AddMeter(HorizontalStack meters, string label)
+        {
+            UITheme theme = Layout.Current.Theme;
+
+            VerticalStack column = new VerticalStack
+            {
+                VerticalAlignment = EVerticalAlignment.Stretch,
+                ChildSpacing = 4,
+            };
+            meters.Children.Add(column);
+
+            column.Children.Add(new TextBlock(label)
+            {
+                HorizontalAlignment = EHorizontalAlignment.Center,
+                TextColor = theme.MutedText,
+                TextFont = theme.SmallFont,
+            });
+
+            // It has no width of its own
+            LevelMeter meter = new LevelMeter(vertical: true)
+            {
+                HorizontalAlignment = EHorizontalAlignment.Center,
+                VerticalAlignment = EVerticalAlignment.Stretch,
+                DesiredWidth = 12,
+            };
+            column.Children.Add(meter);
+
+            return meter;
+        }
+
         protected override void EditorUpdate(float secondsElapsed)
         {
             SyncControls();
 
+            UpdateMeter(leftMeter, ref leftPeakBits, secondsElapsed);
+            UpdateMeter(rightMeter, ref rightPeakBits, secondsElapsed);
+        }
+
+        // Takes the peak: the meter rises immediately, and falls with a quarter-second time constant
+        static void UpdateMeter(LevelMeter meter, ref int peakBits, float secondsElapsed)
+        {
             float peak = BitConverter.Int32BitsToSingle(Interlocked.Exchange(ref peakBits, 0));
 
-            // Rise immediately, fall with a quarter-second time constant
             if (meter != null)
                 meter.Level = Math.Max(meter.Level * MathF.Exp(-secondsElapsed / 0.25f), peak);
         }
@@ -219,7 +296,8 @@ namespace UILayoutExample
         protected override void EditorClosing()
         {
             controls = null;
-            meter = null;
+            leftMeter = null;
+            rightMeter = null;
         }
 
         /// <summary>

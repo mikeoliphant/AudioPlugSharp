@@ -4,21 +4,25 @@ using UILayout;
 namespace AudioPlugSharpUILayout;
 
 /// <summary>
-/// A level meter: the meter background nine-patch (<see cref="AudioTextures"/>, in its
+/// A level meter, horizontal or vertical: the meter background nine-patch (<see cref="AudioTextures"/>, in its
 /// <see cref="NinePatchWrapper.Color"/>), with its bar nine-patch filled to the level on a decibel scale
 /// (<see cref="FloorDb"/> to 0 dB) in the meter colors: low, then hot from <see cref="HotLevel"/>, then clipping from
-/// <see cref="ClipLevel"/>. The background and the hot color come from the layout's theme. Too low a level for the bar image's width shows
+/// <see cref="ClipLevel"/>. The background and the hot color come from the layout's theme. Too low a level for the bar image's size shows
 /// no bar. The owner sets <see cref="Level"/> each frame (for a falling meter, the higher of the new peak and the last
 /// level decayed). Audio-specific, so in AudioPlugSharp rather than UILayout.
 /// </summary>
 public class LevelMeter : NinePatchWrapper
 {
     NinePatchWrapper bar;
+    bool vertical;
     float level;
 
-    public LevelMeter()
+    /// <param name="vertical">Rising from the bottom, rather than from the left end.</param>
+    public LevelMeter(bool vertical = false)
         : base(Layout.Current.GetImage(AudioTextures.MeterBackground))
     {
+        this.vertical = vertical;
+
         UITheme theme = Layout.Current.Theme;
 
         HorizontalAlignment = EHorizontalAlignment.Left;
@@ -33,8 +37,8 @@ public class LevelMeter : NinePatchWrapper
 
         bar = new NinePatchWrapper(Layout.Current.GetImage(AudioTextures.MeterBar))
         {
-            HorizontalAlignment = EHorizontalAlignment.Left,
-            VerticalAlignment = EVerticalAlignment.Stretch,
+            HorizontalAlignment = vertical ? EHorizontalAlignment.Stretch : EHorizontalAlignment.Left,
+            VerticalAlignment = vertical ? EVerticalAlignment.Bottom : EVerticalAlignment.Stretch,
             Color = LowColor,
             Visible = false
         };
@@ -47,7 +51,7 @@ public class LevelMeter : NinePatchWrapper
     public UIColor HotColor { get; set; }
     public UIColor ClipColor { get; set; } = new UIColor(230, 60, 50);
 
-    /// <summary>The level at the meter's left end, in dB.</summary>
+    /// <summary>The level at the meter's left end (the bottom, when vertical), in dB.</summary>
     public float FloorDb { get; set; } = -60;
 
     /// <summary>The level (amplitude) from which the bar is in the hot color: -6 dB.</summary>
@@ -72,15 +76,35 @@ public class LevelMeter : NinePatchWrapper
         }
     }
 
-    // Also called when the meter's bounds change (a resize), so the bar follows the width.
+    // Not the bar's length: the size asked for doesn't follow the level.
+    protected override void GetContentSize(out float width, out float height)
+    {
+        base.GetContentSize(out width, out height);
+
+        if (vertical)
+            height = bar.Image.LogicalHeight;
+        else
+            width = bar.Image.LogicalWidth;
+    }
+
+    // Also called when the meter's bounds change (a resize), so the bar follows the length.
     public override void UpdateContentLayout()
     {
         float db = (level > 0) ? (20 * MathF.Log10(level)) : FloorDb;
-        float width = ContentBounds.Width * Math.Clamp((db - FloorDb) / -FloorDb, 0, 1);
+        float fraction = Math.Clamp((db - FloorDb) / -FloorDb, 0, 1);
 
-        // Narrower than the bar image, the nine-patch can't draw: no bar.
-        bar.Visible = width >= bar.Image.LogicalWidth;
-        bar.DesiredWidth = width;
+        // Smaller than the bar image, the nine-patch can't draw: no bar.
+        if (vertical)
+        {
+            bar.DesiredHeight = ContentBounds.Height * fraction;
+            bar.Visible = bar.DesiredHeight >= bar.Image.LogicalHeight;
+        }
+        else
+        {
+            bar.DesiredWidth = ContentBounds.Width * fraction;
+            bar.Visible = bar.DesiredWidth >= bar.Image.LogicalWidth;
+        }
+
         bar.Color = (level >= ClipLevel) ? ClipColor : ((level >= HotLevel) ? HotColor : LowColor);
 
         base.UpdateContentLayout();

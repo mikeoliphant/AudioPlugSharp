@@ -427,6 +427,14 @@ namespace AudioPlugSharp
         double steppedFrom;
         long switchTime;
 
+        // The ramp before this one, for a ramping switch: a point is known ahead of its sample, and the samples up to it
+        // are still on the earlier ramp
+        long earlierStart, earlierEnd;
+        double earlierFrom, earlierTo;
+
+        // How long a switch ramps, in seconds (BoolParameter.RampTime); 0: it doesn't
+        internal double StepRampTime { get; set; }
+
         bool needInterpolationUpdate = false;
 
         /// <summary>
@@ -444,6 +452,13 @@ namespace AudioPlugSharp
         public void AddParameterChangePoint(double newNormalizedValue, int sampleOffset)
         {
             long time = clock + sampleOffset;
+
+            if (IsStepped && (StepRampTime > 0))
+            {
+                AddStepRamp(newNormalizedValue, time);
+
+                return;
+            }
 
             // The ramp starts where the value is now: at the previous point, or this block's start if that was earlier
             // (the samples before it are processed already)
@@ -485,6 +500,71 @@ namespace AudioPlugSharp
             needInterpolationUpdate = true;
         }
 
+        // A switch that ramps: from the value it has at the change point's sample, over StepRampTime
+        void AddStepRamp(double newNormalizedValue, long time)
+        {
+            double previous = processValue;
+
+            NormalizedProcessValue = newNormalizedValue;
+
+            // Where it is, or already going: a ramp isn't started again
+            if (processValue == previous)
+                return;
+
+            double from;
+
+            if (!ramping)
+            {
+                from = previous;
+
+                earlierFrom = earlierTo = previous;
+                earlierStart = earlierEnd = time;
+            }
+            else
+            {
+                from = StepRampValueAt(time);
+
+                // Not for another point on the same sample: that ramp never started
+                if (time > rampStart)
+                {
+                    earlierStart = rampStart;
+                    earlierEnd = rampEnd;
+                    earlierFrom = rampFrom;
+                    earlierTo = rampTo;
+                }
+            }
+
+            rampStart = time;
+            rampEnd = time + Math.Max(1, (long)(StepRampTime * SampleRateForRamps));
+            rampFrom = from;
+            rampTo = processValue;
+            rampNormalized = false;
+            ramping = true;
+            needInterpolationUpdate = true;
+        }
+
+        double StepRampValueAt(long time)
+        {
+            if (!ramping)
+                return processValue;
+
+            if (time < rampStart)
+                return RampValue(earlierFrom, earlierTo, earlierStart, earlierEnd, time);
+
+            return RampValue(rampFrom, rampTo, rampStart, rampEnd, time);
+        }
+
+        static double RampValue(double from, double to, long start, long end, long time)
+        {
+            if (time >= end)
+                return to;
+
+            if (time <= start)
+                return from;
+
+            return from + ((to - from) * (time - start) / (end - start));
+        }
+
         // The host's rate, for SmoothingTime (48 kHz before the parameter is added)
         double SampleRateForRamps
         {
@@ -504,7 +584,7 @@ namespace AudioPlugSharp
         {
             clock += blockFrames;
 
-            if (IsStepped || !ramping || (rampEnd < clock))
+            if ((IsStepped && (StepRampTime <= 0)) || !ramping || (rampEnd < clock))
             {
                 ramping = false;
                 needInterpolationUpdate = false;
@@ -534,6 +614,9 @@ namespace AudioPlugSharp
         public double GetInterpolatedProcessValue(int sampleOffset)
         {
             long time = clock + sampleOffset;
+
+            if (IsStepped && (StepRampTime > 0))
+                return StepRampValueAt(time);
 
             // Stepped: the previous value until the change point, then the new one (values between steps don't exist)
             if (IsStepped)
@@ -656,6 +739,19 @@ namespace AudioPlugSharp
             DefaultValue = 0;
             StepCount = 1;
             ValueNames = new[] { "Off", "On" };
+        }
+
+        /// <summary>
+        /// How long the value takes to ramp between off and on, in seconds (default 0: it switches on the change's
+        /// sample). For a switch used as a gain (a mute) or a mix (a bypass), so it doesn't click: read it per sample,
+        /// 0 to 1, with <see cref="AudioPluginParameter.GetInterpolatedProcessValue"/> while
+        /// <see cref="AudioPluginParameter.NeedInterpolationUpdate"/>. It ramps from the change's sample, for automation
+        /// and edits alike; <see cref="IsOn"/> and hosts have the new value at once.
+        /// </summary>
+        public double RampTime
+        {
+            get { return StepRampTime; }
+            set { StepRampTime = value; }
         }
 
         /// <summary>Whether the value used in processing is on.</summary>

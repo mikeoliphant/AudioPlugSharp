@@ -54,7 +54,7 @@ The kind of parameter decides how editors and DAWs show it:
 
 - **AudioPluginParameter**: a value from **MinValue** to **MaxValue**, shown with **ValueFormat**. Set **StepCount** for values in steps (7 steps from 1 to 8 gives the whole numbers 1 to 8).
 - **DecibelParameter**: a gain in dB, down to -inf dB.
-- **BoolParameter**: on or off. Read **IsOn** in your processing.
+- **BoolParameter**: on or off. Read **IsOn** in your processing. For a mute or bypass, set **RampTime** (in seconds) so it fades instead of clicking, and read the value per sample (0 to 1) as for other parameters.
 - **ChoiceParameter**: one of a list of **Choices**, by name. Read **ChoiceIndex** in your processing.
 - **EnumParameter&lt;T&gt;**: the choices are the members of an enum, named after them (or after their **[Description]**). Read **Value** in your processing. Add new members at the end: projects save the choice's position.
 
@@ -81,7 +81,7 @@ Bind controls that work in a 0-1 range to **NormalizedEditValue**: it also works
 
 ## Audio Controls
 
-**AudioPlugSharpUILayout** adds controls for audio alongside UILayout's own. **LevelMeter** shows a level on a decibel scale, in green, then orange from -6 dB and red when clipping. Set its **Level** (the peak amplitude, 1 is full scale) in **EditorUpdate**. The [UILayoutExample](../Examples/UILayoutExample/UILayoutExamplePlugin.cs) shows how to pass the peak from the audio thread and let the meter fall.
+**AudioPlugSharpUILayout** adds controls for audio alongside UILayout's own. **LevelMeter**, horizontal or vertical, shows a level on a decibel scale, in green, then orange from -6 dB and red when clipping. Set its **Level** (the peak amplitude, 1 is full scale) in **EditorUpdate**. The [UILayoutExample](../Examples/UILayoutExample/UILayoutExamplePlugin.cs) shows how to pass the peak from the audio thread and let the meter fall.
 
 ## Size and Scaling
 
