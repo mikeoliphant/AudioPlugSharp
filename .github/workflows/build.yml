@@ -155,9 +155,12 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: testhosts-win-x64
+        # With Mesa's OpenGL, for the UILayout plugin's editor in the pack job's smoke test
         path: |
           build/bin/ClapTestHost.exe
           build/bin/Vst3TestHost.exe
+          build/bin/opengl32.dll
+          build/bin/libgallium_wgl.dll
         if-no-files-found: error
 
   # Packs the NuGet packages with every platform's adapters, then builds a plugin from them as an author would.
@@ -268,7 +271,10 @@ jobs:
     - name: Smoke test (a UILayout plugin built from the packages)
       # UILayoutExample's source and icon in a project that references the packages as an author would: the bridge,
       # AudioPlugSharpUILayout (with UILayout's packages from nuget.org) and UILayout's image processor. Its sheets
-      # must combine the three sets of images, and its bundles must carry the licenses.
+      # must combine the three sets of images, and its bundles must carry the licenses. Its editor runs on Mesa's
+      # llvmpipe, next to the test hosts (the native job's).
+      env:
+        GALLIUM_DRIVER: llvmpipe
       run: |
         mkdir -p uismoke/Images
         cp Examples/UILayoutExample/UILayoutExamplePlugin.cs uismoke/
