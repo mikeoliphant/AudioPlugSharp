@@ -3,6 +3,8 @@ Easily create CLAP and VST3 audio plugins in C#
 
 AudioPlugSharp lets you write audio plugins in C# and use them in DAWs on Windows and Linux, as CLAP and VST3 plugins. User interfaces can be created with [UILayout](https://github.com/mikeoliphant/UILayout) (Windows and Linux) or WPF (Windows only) - see [Plugin Editors](Docs/Editors.md).
 
+macOS is not currently directly supported. If you are interested in Mac support, and are willing to do some testing, please open an issue.
+
 # Current Release
 
 **Note:** the packages on NuGet are for the previous version (0.7), which made Windows-only VST3 plugins. This version isn't on NuGet yet (**AudioPlugSharpBridge** isn't there at all): to use it now, build it from this repository - see [Building Instructions](#audioplugsharp-building-instructions).
