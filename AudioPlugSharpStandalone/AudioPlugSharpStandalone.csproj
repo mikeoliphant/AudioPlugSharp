@@ -64,8 +64,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Content files not private (the default makes them so): AudioIOSharp's licenses reach the standalone's users -->
-    <PackageReference Include="AudioIOSharp" Version="0.1.1" PrivateAssets="analyzers;build" />
+    <PackageReference Include="AudioIOSharp" Version="0.1.1" />
   </ItemGroup>
 
 </Project>

@@ -271,8 +271,8 @@ jobs:
     - name: Smoke test (a UILayout plugin built from the packages)
       # UILayoutExample's source and icon in a project that references the packages as an author would: the bridge,
       # AudioPlugSharpUILayout (with UILayout's packages from nuget.org) and UILayout's image processor. Its sheets
-      # must combine the three sets of images, and its bundles must carry the licenses. Its editor runs on Mesa's
-      # llvmpipe, next to the test hosts (the native job's).
+      # must combine the three sets of images. Its editor runs on Mesa's llvmpipe, next to the test hosts (the
+      # native job's).
       env:
         GALLIUM_DRIVER: llvmpipe
       run: |
@@ -302,10 +302,7 @@ jobs:
           [[ " $sets" == *" $s "* ]] || { echo "the sheets lack $s's images (have: $sets)"; exit 1; }
         done
         grep -q "UILayoutExample.Wave" obj/Release/net10.0/ImageSheets/ImageManifest.xml || { echo "the sheets lack the plugin's own image"; exit 1; }
-        for d in AudioPlugSharp UILayout UILayout.MonoGame; do
-          [ -d "bin/Release/net10.0/clap/UISmokePlugin/licenses/$d" ] || { echo "the CLAP bundle lacks licenses/$d"; exit 1; }
-        done
-        echo "images and licenses ok"
+        echo "images ok"
 
         ../testhosts/ClapTestHost.exe bin/Release/net10.0/clap/UISmokePlugin/UISmokePlugin.clap
         ../testhosts/Vst3TestHost.exe bin/Release/net10.0/vst3/UISmokePlugin.vst3

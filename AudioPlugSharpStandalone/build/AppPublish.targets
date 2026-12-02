@@ -29,9 +29,27 @@
     <Error Condition="'$(UseAppHost)' != 'true'"
            Text="AppPublish.targets: needs an app host (UseAppHost)." />
 
+    <!-- Before PrepareForPublish, which is where the SDK gives PublishDir its trailing slash (dotnet publish -o <dir>
+         passes it without one) -->
     <PropertyGroup>
-      <PublishDepsFilePath>$(PublishDir)$(PublishAppSubfolder)/$(ProjectDepsFileName)</PublishDepsFilePath>
+      <_AppPublishSubfolderPath>$([MSBuild]::EnsureTrailingSlash('$(PublishDir)'))$(PublishAppSubfolder)/</_AppPublishSubfolderPath>
+      <PublishDepsFilePath>$(_AppPublishSubfolderPath)$(ProjectDepsFileName)</PublishDepsFilePath>
     </PropertyGroup>
+
+    <!-- The .deps.json can be written before any file is copied there, and the SDK makes only PublishDir itself -->
+    <MakeDir Directories="$(_AppPublishSubfolderPath)" />
+  </Target>
+
+  <!--
+    When the SDK generates a publish .deps.json rather than reusing the build's (a package that isn't published, such
+    as one with PrivateAssets="all"), it adds it as a published file after _AppPublishSubfolder, still at the top. It's
+    already in place in the subfolder: don't copy it.
+  -->
+  <Target Name="_AppPublishGeneratedDepsFile" AfterTargets="GeneratePublishDependencyFile"
+          Condition="'$(PublishAppSubfolder)' != ''">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(RelativePath)' == '$(ProjectDepsFileName)'" />
+    </ItemGroup>
   </Target>
 
   <!-- Every published file goes into the subfolder, and the app host is replaced by one that runs it from there -->

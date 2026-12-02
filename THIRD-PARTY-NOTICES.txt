@@ -3,10 +3,9 @@ AudioPlugSharp third-party notices
 AudioPlugSharp is licensed under the MIT License (see LICENSE). Its source is at
 https://github.com/mikeoliphant/AudioPlugSharp.
 
-This file covers the third-party software AudioPlugSharp brings into an app: the code built into the CLAP and VST3
-adapters in the plugin bundles. AudioIOSharp (the standalone's audio) and UILayout (the editors) deliver their own
-(licenses/AudioIOSharp, licenses/UILayout). AudioPlugSharp copies this file and LICENSE to licenses/AudioPlugSharp/ in
-the build output of every project built with it, so apps ship them.
+This file covers the third-party software in AudioPlugSharp's packages: the code built into the CLAP and VST3 adapters,
+which AudioPlugSharpBridge puts in the plugin bundles. The same file is in every AudioPlugSharp package. The packages
+they depend on (AudioIOSharp for the standalone's audio, UILayout for the editors) have notices of their own.
 
 Kept by hand: when a dependency is added or its version changes, update this file.
 
