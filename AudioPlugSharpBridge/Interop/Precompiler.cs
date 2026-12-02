@@ -4,12 +4,14 @@ using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using AudioPlugSharp;
 
 namespace AudioPlugSharpBridge.Interop;
 
 /// <summary>
 /// JIT-compiles code ahead of time on the main thread, so the audio thread never hits the JIT.
 /// With TieredCompilation disabled, this produces the final optimized code.
+/// The standalone host compiles this file too.
 /// </summary>
 internal static class Precompiler
 {

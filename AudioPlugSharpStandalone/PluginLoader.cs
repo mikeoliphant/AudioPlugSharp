@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using AudioPlugSharp;
+using AudioPlugSharpBridge.Interop;
 
 namespace AudioPlugSharpStandalone;
 
@@ -8,10 +9,14 @@ namespace AudioPlugSharpStandalone;
 /// Loads a plugin, as the DAW bridge does: the plugin assembly and its dependencies (UILayout, MonoGame, SDL, ...) load
 /// into a context of their own, resolved through the plugin's .deps.json (a plugin project gets one from the
 /// AudioPlugSharpBridge package, or with EnableDynamicLoading), or the application's for a plugin built into it.
-/// AudioPlugSharp is shared with the host, so the plugin's types are the host's.
+/// AudioPlugSharp is shared with the host, so the plugin's types are the host's. The plugin's audio code is compiled as
+/// it loads (Precompiler): compiled on the audio thread instead, it would hold up the first block, and allocate there as
+/// the code's assembly references are resolved.
 /// </summary>
 public static class PluginLoader
 {
+    static readonly Assembly ApiAssembly = typeof(IAudioPlugin).Assembly;
+
     /// <summary>
     /// Creates the plugin in <paramref name="pluginPath"/>: its public IAudioPlugin implementation with a
     /// parameterless constructor.
@@ -27,7 +32,8 @@ public static class PluginLoader
                         typeof(IAudioPlugin).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface &&
                         t.GetConstructor(Type.EmptyTypes) != null)
                     ?? throw new InvalidOperationException($"No public IAudioPlugin implementation with a parameterless constructor in {fullPath}");
-        return (IAudioPlugin)Activator.CreateInstance(type)!;
+
+        return Create(type, context);
     }
 
     /// <summary>
@@ -45,6 +51,15 @@ public static class PluginLoader
         var context = new PluginLoadContext(ApplicationPath(), assemblyName.Name!);
         Assembly assembly = context.LoadFromAssemblyName(assemblyName);
         Type type = assembly.GetType(pluginType.FullName!, throwOnError: true)!;
+
+        return Create(type, context);
+    }
+
+    // The plugin, with its audio code compiled, and AudioPlugSharp's (small: all of it), which it calls.
+    static IAudioPlugin Create(Type type, AssemblyLoadContext context)
+    {
+        Precompiler.PrecompileAll(ApiAssembly);
+        Precompiler.PrecompileRealtime(type, context);
 
         return (IAudioPlugin)Activator.CreateInstance(type)!;
     }
@@ -79,7 +94,6 @@ public static class PluginLoader
 
     class PluginLoadContext : AssemblyLoadContext
     {
-        static readonly Assembly ApiAssembly = typeof(IAudioPlugin).Assembly;
         readonly AssemblyDependencyResolver resolver;
 
         // Resolves through the .deps.json of the assembly at resolverPath: the plugin's own, or the application's.

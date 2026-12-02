@@ -48,6 +48,11 @@
     <None Remove="Tests/**" />
   </ItemGroup>
 
+  <!-- Compiles a plugin's audio code before audio starts, as the DAW bridge does (PluginLoader) -->
+  <ItemGroup>
+    <Compile Include="..\AudioPlugSharpBridge\Interop\Precompiler.cs" Link="Precompiler.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\AudioPlugSharp\AudioPlugSharp.csproj" />
     <!-- The audio controls (LevelMeter, AudioTextures). Plugins load their own copy in their own context. -->
