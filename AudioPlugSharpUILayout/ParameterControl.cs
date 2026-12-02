@@ -8,7 +8,7 @@ namespace AudioPlugSharpUILayout;
 /// A parameter's control as a plugin editor shows it: the parameter's name above a value control (<see cref="Knob"/>,
 /// <see cref="ValueSlider"/>, <see cref="LampSwitch"/>, <see cref="ChoiceDropDown"/>, or any
 /// <see cref="IValueControl"/>; a stepped parameter's control snaps to its steps), with its formatted value
-/// popping in up and to the left of the control while the user changes it (<see cref="ValuePopup"/>). Binds the
+/// popping in up and to the left of the control (over the middle of a slider) while the user changes it (<see cref="ValuePopup"/>). Binds the
 /// control to the parameter: each user edit is one edit gesture (BeginEdit/EndEdit) setting the normalized edit
 /// value, and <see cref="Update"/> (call it each frame, for example in EditorUpdate) makes the control follow the
 /// parameter's edit value (host automation; the popup shows only for the user's edits). Depends only on the
@@ -21,6 +21,9 @@ public class ParameterControl : VerticalStack
     FittedTextBlock nameText;
     ValuePopup popup;
     ControlArea area;
+    ParameterValueText valueText;
+    ParameterValueText ownValueText;
+    bool? showValuePopup;
 
     /// <summary>A knob for the parameter.</summary>
     public static ParameterControl Knob(AudioPluginParameter parameter)
@@ -115,7 +118,7 @@ public class ParameterControl : VerticalStack
         };
         Children.Add(nameText);
 
-        // The popup up and to the left of the control (ValuePopup.PlaceBy); the area takes the control's size, so the
+        // The popup up and to the left of the control, or over a slider (ControlArea); the area takes the control's size, so the
         // popup showing doesn't change the layout
         popup = new ValuePopup();
 
@@ -139,21 +142,21 @@ public class ParameterControl : VerticalStack
         {
             parameter.BeginEdit();
 
-            ShowValue();
+            ShowPopup();
         };
 
         control.ValueChanged = delegate
         {
             parameter.NormalizedEditValue = control.Value;
 
-            ShowValue();
+            ShowPopup();
         };
 
         control.EditEnded = delegate
         {
             parameter.EndEdit();
 
-            ShowValue();
+            ShowPopup();
         };
     }
 
@@ -185,9 +188,66 @@ public class ParameterControl : VerticalStack
         }
     }
 
-    /// <summary>Whether the value pops in by the control while the user changes it (default true; not for a
-    /// switch, whose lamp shows its value).</summary>
-    public bool ShowValuePopup { get; set; } = true;
+    /// <summary>Whether the value always shows below the control (default false), as its
+    /// <see cref="ValueText"/>.</summary>
+    public bool ShowValue
+    {
+        get { return ownValueText != null; }
+
+        set
+        {
+            if (ShowValue == value)
+                return;
+
+            if (value)
+            {
+                ownValueText = new ParameterValueText(parameter)
+                {
+                    HorizontalAlignment = EHorizontalAlignment.Center,
+                    TextAlignment = EHorizontalAlignment.Center,
+                    TextFont = Layout.Current.Theme.SmallFont ?? Layout.Current.Theme.Font
+                };
+
+                Children.Add(ownValueText);
+                ValueText = ownValueText;
+            }
+            else
+            {
+                if (valueText == ownValueText)
+                    ValueText = null;
+
+                Children.Remove(ownValueText);
+                ownValueText = null;
+            }
+
+            UpdateContentLayout();
+        }
+    }
+
+    /// <summary>
+    /// A text showing the parameter's value, anywhere in the editor, kept up to date by <see cref="Update"/> (null, the
+    /// default: none). With one, the value doesn't pop in, unless <see cref="ShowValuePopup"/> is set.
+    /// </summary>
+    public ParameterValueText ValueText
+    {
+        get { return valueText; }
+
+        set
+        {
+            if ((value != null) && (value.Parameter != parameter))
+                throw new ArgumentException("The text shows another parameter", nameof(value));
+
+            valueText = value;
+        }
+    }
+
+    /// <summary>Whether the value pops in by the control while the user changes it (by default, unless it has a
+    /// <see cref="ValueText"/>; not for a switch, whose lamp shows its value).</summary>
+    public bool ShowValuePopup
+    {
+        get { return showValuePopup ?? (valueText == null); }
+        set { showValuePopup = value; }
+    }
 
     /// <summary>The least height of the control's space (the control centered in it), so controls of different
     /// sizes line up in a row: a switch takes a knob's height. 0 (the default): the control's own height.</summary>
@@ -220,19 +280,22 @@ public class ParameterControl : VerticalStack
     }
 
     /// <summary>
-    /// Follows the parameter's edit value (host automation) and fades the value popup. Call each frame. Doesn't
-    /// allocate, unless the parameter formats its values only as strings.
+    /// Follows the parameter's edit value (host automation), updates the <see cref="ValueText"/> and fades the value
+    /// popup. Call each frame. Doesn't allocate, unless the parameter formats its values only as strings.
     /// </summary>
     public void Update()
     {
         if (!control.IsEditing)
             control.Value = parameter.NormalizedEditValue;
 
+        if (valueText != null)
+            valueText.Update();
+
         popup.Update();
     }
 
     // The value in the popup: held while the user is editing (a drag), fading after
-    void ShowValue()
+    void ShowPopup()
     {
         if (!ShowValuePopup)
             return;
@@ -265,7 +328,13 @@ public class ParameterControl : VerticalStack
             base.UpdateContentLayout();
 
             if (popup.Visible)
-                popup.PlaceBy(control.LayoutBounds, this);
+            {
+                // A slider is long: its corner is far from the thumb
+                if (control is Slider)
+                    popup.PlaceOver(control.LayoutBounds, this);
+                else
+                    popup.PlaceBy(control.LayoutBounds, this);
+            }
         }
 
         public float MinHeight { get; set; }

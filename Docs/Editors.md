@@ -81,6 +81,8 @@ Bind controls that work in a 0-1 range to **NormalizedEditValue**: it also works
 
 ## Audio Controls
 
+A **ParameterControl** pops its value in while the user changes it. To show the value all the time instead, set **ShowValue** (it shows below the control), or set **ValueText** to a **ParameterValueText** you put anywhere in your editor.
+
 **AudioPlugSharpUILayout** adds controls for audio alongside UILayout's own. **LevelMeter**, horizontal or vertical, shows a level on a decibel scale, in green, then orange from -6 dB and red when clipping. Set its **Level** (the peak amplitude, 1 is full scale) in **EditorUpdate**. The [UILayoutExample](../Examples/UILayoutExample/UILayoutExamplePlugin.cs) shows how to pass the peak from the audio thread and let the meter fall.
 
 ## Size and Scaling
