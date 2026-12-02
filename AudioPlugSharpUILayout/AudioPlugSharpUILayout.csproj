@@ -3,7 +3,8 @@
 	<!--
 		UILayout editors for AudioPlugSharp plugins (AudioPluginUILayout): a UILayout MonoGame (DesktopGL) layout
 		drawn into the editor window the host provides. Cross-platform (Windows, Linux X11).
-		UILayout comes from the Dependencies/UILayout submodule. Not packed as NuGet yet: UILayout has no package.
+		UILayout comes from its NuGet packages, or from a checkout when UILayoutDir is set (UILayout.props). Its package
+		depends on the UILayout.MonoGame package, and takes its images along for plugins' combined sheets.
 	-->
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
@@ -12,10 +13,9 @@
 		<Description>Add a UILayout GUI to your AudioPlugSharp plugin.</Description>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<AllowUnsafeBlocks>True</AllowUnsafeBlocks>
-		<!-- A plugin with its own UILayout checkout sets this (for example in Directory.Build.props), so only one
-		     copy of UILayout is built. Default: this repository's Dependencies/UILayout submodule. -->
-		<UILayoutDir Condition="'$(UILayoutDir)' == ''">$(MSBuildThisFileDirectory)..\Dependencies\UILayout\</UILayoutDir>
 	</PropertyGroup>
+
+	<Import Project="..\UILayout.props" />
 
 	<!--
 		The audio controls' own textures (AudioTextures): sheets and their manifest, rendered in the build from the SVGs
@@ -46,10 +46,19 @@
 		<ImageSource Include="SrcTextures\SwitchOff.svg" NamePrefix="Audio." Size="32" />
 	</ItemGroup>
 
-	<Import Project="$(UILayoutDir)UILayout.ImageSheetProcessor\ImageSheets.targets" />
+	<Import Project="$(UILayoutDir)UILayout.ImageSheetProcessor\ImageSheets.targets" Condition="$(UILayoutFromSource)" />
+
+	<ItemGroup Condition="$(UILayoutFromSource)">
+		<ProjectReference Include="$(UILayoutDir)UILayout.MonoGame\UILayout.MonoGame.csproj" />
+	</ItemGroup>
+
+	<!-- The processor only builds this project's sheets: not a dependency of its package -->
+	<ItemGroup Condition="!$(UILayoutFromSource)">
+		<PackageReference Include="UILayout.MonoGame" Version="$(UILayoutVersion)" />
+		<PackageReference Include="UILayout.ImageSheetProcessor" Version="$(UILayoutVersion)" PrivateAssets="all" />
+	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="$(UILayoutDir)UILayout.MonoGame\UILayout.MonoGame.csproj" />
 		<ProjectReference Include="..\AudioPlugSharp\AudioPlugSharp.csproj" />
 	</ItemGroup>
 </Project>

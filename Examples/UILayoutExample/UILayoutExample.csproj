@@ -5,8 +5,9 @@
 	-->
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
-		<UILayoutDir Condition="'$(UILayoutDir)' == ''">$(MSBuildThisFileDirectory)..\..\Dependencies\UILayout\</UILayoutDir>
 	</PropertyGroup>
+
+	<Import Project="..\..\UILayout.props" />
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\AudioPlugSharpUILayout\AudioPlugSharpUILayout.csproj" />
@@ -26,6 +27,11 @@
 		<ImageSource Include="Images\*.svg" NamePrefix="UILayoutExample." ForceWhite="true" />
 	</ItemGroup>
 
-	<Import Project="$(UILayoutDir)UILayout.ImageSheetProcessor\ImageSheets.targets" />
+	<!-- From a UILayout checkout, its targets; otherwise the processor package brings them -->
+	<Import Project="$(UILayoutDir)UILayout.ImageSheetProcessor\ImageSheets.targets" Condition="$(UILayoutFromSource)" />
+
+	<ItemGroup Condition="!$(UILayoutFromSource)">
+		<PackageReference Include="UILayout.ImageSheetProcessor" Version="$(UILayoutVersion)" PrivateAssets="all" />
+	</ItemGroup>
 
 </Project>
