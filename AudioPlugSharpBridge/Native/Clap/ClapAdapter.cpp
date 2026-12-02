@@ -645,6 +645,7 @@ private:
             if (param.info.stepCount > 0) {
                 info->flags |= CLAP_PARAM_IS_STEPPED;
                 if (aps::hasFlag(param.info.flags, aps::ParamFlags::IsList)) info->flags |= CLAP_PARAM_IS_ENUM;
+                if (aps::hasFlag(param.info.flags, aps::ParamFlags::IsBypass)) info->flags |= CLAP_PARAM_IS_BYPASS;
                 info->max_value = double(param.info.stepCount);
             }
             info->default_value = s->toClapValue(index, std::clamp(param.info.defaultNormalized, 0.0, 1.0));

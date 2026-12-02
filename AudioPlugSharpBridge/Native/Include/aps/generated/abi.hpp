@@ -70,6 +70,7 @@ enum class LogLevel : int32_t {
 enum class ParamFlags : uint32_t {
     None = 0u,
     IsList = 1u,
+    IsBypass = 2u,
 };
 constexpr ParamFlags operator|(ParamFlags a, ParamFlags b) noexcept { return static_cast<ParamFlags>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b)); }
 constexpr ParamFlags operator&(ParamFlags a, ParamFlags b) noexcept { return static_cast<ParamFlags>(static_cast<uint32_t>(a) & static_cast<uint32_t>(b)); }

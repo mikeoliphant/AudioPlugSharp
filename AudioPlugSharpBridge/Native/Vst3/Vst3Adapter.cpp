@@ -683,6 +683,7 @@ public:
         info.unitId = kRootUnitId;
         info.flags = ParameterInfo::kCanAutomate;
         if (aps::hasFlag(p.flags, aps::ParamFlags::IsList)) info.flags |= ParameterInfo::kIsList;
+        if (aps::hasFlag(p.flags, aps::ParamFlags::IsBypass)) info.flags |= ParameterInfo::kIsBypass;
         return kResultOk;
     }
 

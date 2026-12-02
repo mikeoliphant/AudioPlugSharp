@@ -57,6 +57,7 @@
     "aps_param_flags": {
       "underlying": "uint32_t",
       "members": {
+        "IsBypass": 2,
         "IsList": 1,
         "None": 0
       }

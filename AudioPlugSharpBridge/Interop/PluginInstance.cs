@@ -91,8 +91,16 @@ internal sealed unsafe class PluginInstance : IPluginContract, IAbiErrorHandler,
             Name = p.Name,
             DefaultNormalized = Math.Clamp(p.NormalizedDefaultValue, 0, 1),
             StepCount = p.IsStepped ? (uint)p.StepCount : 0,
-            Flags = (p.IsStepped && (p.ValueNames != null)) ? ParamFlags.IsList : ParamFlags.None,
+            Flags = FlagsOf(p),
         };
+    }
+
+    private static ParamFlags FlagsOf(AudioPluginParameter p)
+    {
+        if (p is BoolParameter { IsBypass: true })
+            return ParamFlags.IsBypass;
+
+        return (p.IsStepped && (p.ValueNames != null)) ? ParamFlags.IsList : ParamFlags.None;
     }
 
     public double GetParamNormalized(uint index) => Parameter(index).NormalizedEditValue;

@@ -83,6 +83,8 @@ namespace ParameterEditorExample
             {
                 ID = "bypass",
                 Name = "Bypass",
+                // Merged with the DAW's bypass button
+                IsBypass = true,
                 // Crossfaded, so it doesn't click
                 RampTime = 0.02,
             });

@@ -74,6 +74,7 @@ typedef int32_t aps_log_level;
 typedef uint32_t aps_param_flags;
 #define APS_PARAM_FLAGS_NONE ((aps_param_flags)0u)
 #define APS_PARAM_FLAGS_IS_LIST ((aps_param_flags)1u) /* The values are a list of named choices (AudioPluginParameter.ValueNames): VST3 kIsList, CLAP IS_ENUM. */
+#define APS_PARAM_FLAGS_IS_BYPASS ((aps_param_flags)2u) /* The plugin's bypass (BoolParameter.IsBypass): VST3 kIsBypass, CLAP IS_BYPASS. */
 
 /* Sample formats. Values match AudioPlugSharp's EAudioBitsPerSample. */
 typedef uint32_t aps_sample_format;

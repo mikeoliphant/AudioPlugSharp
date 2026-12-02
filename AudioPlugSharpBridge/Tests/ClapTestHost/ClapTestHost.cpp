@@ -378,6 +378,18 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
                     infos[i].name, infos[i].min_value, infos[i].max_value, infos[i].default_value, defText, value, text);
     }
 
+    // The bypass switch (ParameterEditorExample's, the only one): stepped, 0 to 1.
+    if (std::strcmp(desc->name, "Parameter Editor Drive") == 0) {
+        int bypasses = 0;
+        for (const auto& info : infos)
+            if (info.flags & CLAP_PARAM_IS_BYPASS) {
+                ++bypasses;
+                check(std::strcmp(info.name, "Bypass") == 0 && (info.flags & CLAP_PARAM_IS_STEPPED) &&
+                      info.min_value == 0 && info.max_value == 1, "the bypass is stepped, 0 to 1");
+            }
+        check(bypasses == 1, "one parameter is the bypass");
+    }
+
     // A list of choices (UILayout Test's "Mode": Clean, Crunch, Lead) is stepped, as whole numbers 0 to 2 with names.
     if (std::strcmp(desc->name, "UILayout Test") == 0) {
         check(paramCount == 2, "UILayout Test has two parameters");

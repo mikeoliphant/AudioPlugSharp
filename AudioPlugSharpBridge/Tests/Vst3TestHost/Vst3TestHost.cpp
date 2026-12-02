@@ -603,6 +603,17 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
                     (p.flags & ParameterInfo::kCanAutomate) ? ", automatable" : "");
     }
     check(idsOk, "parameter IDs are index + 128 (as with the C++/CLI bridge)");
+    // The bypass switch (ParameterEditorExample's, the only one).
+    if (t.name == "Parameter Editor Drive") {
+        int bypasses = 0;
+        for (const auto& p : params)
+            if (p.flags & ParameterInfo::kIsBypass) {
+                ++bypasses;
+                check(narrow(p.title) == "Bypass" && p.stepCount == 1 && (p.flags & ParameterInfo::kCanAutomate),
+                      "the bypass is an automatable switch");
+            }
+        check(bypasses == 1, "one parameter is the bypass");
+    }
     // A list of choices (UILayout Test's "Mode": Clean, Crunch, Lead): two steps, a list, names, steps as plain values.
     if (t.name == "UILayout Test") {
         check(paramCount == 2, "UILayout Test has two parameters");

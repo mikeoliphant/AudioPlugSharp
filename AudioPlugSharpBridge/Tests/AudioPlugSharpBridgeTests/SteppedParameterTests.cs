@@ -18,6 +18,18 @@ public class SteppedParameterTests
     }
 
     [Fact]
+    public void A_plugin_has_at_most_one_bypass()
+    {
+        var plugin = new AudioPluginBase();
+
+        plugin.AddParameter(new BoolParameter { ID = "mute", Name = "Mute" });
+        plugin.AddParameter(new BoolParameter { ID = "bypass", Name = "Bypass", IsBypass = true });
+
+        Assert.Throws<InvalidOperationException>(() =>
+            plugin.AddParameter(new BoolParameter { ID = "bypass2", Name = "Bypass 2", IsBypass = true }));
+    }
+
+    [Fact]
     public void Choice_parameter_sets_range_and_steps()
     {
         var p = Mode();

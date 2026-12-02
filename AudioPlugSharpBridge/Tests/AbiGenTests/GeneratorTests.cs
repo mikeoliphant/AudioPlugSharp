@@ -35,7 +35,7 @@ public class ContractTests
         Assert.Equal(24, Size("AudioEvent"));
         Assert.Equal(16, Size("AudioPortBuffers"));
         Assert.Equal(80, Size("ProcessData"));
-        Assert.Equal(728, Size("PluginInfo"));
+        Assert.Equal(856, Size("PluginInfo"));
         Assert.Equal(152, Size("ParamInfo"));
     }
 

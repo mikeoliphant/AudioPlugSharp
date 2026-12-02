@@ -97,6 +97,9 @@ namespace AudioPlugSharp
 
         public void AddParameter(AudioPluginParameter parameter)
         {
+            if (IsBypass(parameter) && parameterList.Exists(IsBypass))
+                throw new InvalidOperationException($"{parameter.ID} can't be a bypass parameter: the plugin already has one");
+
             parameter.Editor = this;
             parameter.ParameterIndex = parameterList.Count;
 
@@ -105,6 +108,11 @@ namespace AudioPlugSharp
 
             parameter.ProcessValue = parameter.DefaultValue;
             parameter.SetEditValue(parameter.DefaultValue, reportToHost: false); // not an edit
+        }
+
+        static bool IsBypass(AudioPluginParameter parameter)
+        {
+            return (parameter is BoolParameter { IsBypass: true });
         }
 
         public AudioPluginParameter GetParameter(string paramID)

@@ -754,6 +754,13 @@ namespace AudioPlugSharp
             set { StepRampTime = value; }
         }
 
+        /// <summary>
+        /// Whether this is the plugin's bypass, which DAWs can merge with their own bypass button (default false; at most
+        /// one in a plugin). The plugin still does the bypassing: processing goes on, and it passes its input through.
+        /// Set it before adding the parameter.
+        /// </summary>
+        public bool IsBypass { get; set; }
+
         /// <summary>Whether the value used in processing is on.</summary>
         public bool IsOn
         {

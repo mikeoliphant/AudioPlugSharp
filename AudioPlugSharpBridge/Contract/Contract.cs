@@ -144,6 +144,8 @@ internal enum ParamFlags : uint
     None = 0,
     /// <summary>The values are a list of named choices (AudioPluginParameter.ValueNames): VST3 kIsList, CLAP IS_ENUM.</summary>
     IsList = 1,
+    /// <summary>The plugin's bypass (BoolParameter.IsBypass): VST3 kIsBypass, CLAP IS_BYPASS.</summary>
+    IsBypass = 2,
 }
 
 /// <summary>Description of one parameter. Values cross the ABI normalized (0-1).</summary>
