@@ -4,9 +4,11 @@ using AudioPlugSharp;
 namespace AudioPlugSharpStandalone;
 
 /// <summary>
-/// AudioPlugSharpStandalone: runs any AudioPlugSharp plugin from its build output as an application.
+/// AudioPlugSharpStandalone: runs any AudioPlugSharp plugin from its build output as an application. Without a plugin (or
+/// with several), it runs several plugins at once, loaded from its window: those installed (CLAP, VST3).
 /// <code>
-/// AudioPlugSharpStandalone [options] &lt;plugin.dll&gt;
+/// AudioPlugSharpStandalone [options] [&lt;plugin.dll&gt; ...]
+///   --plugins &lt;folder&gt;       another folder with plugins that can be loaded (can be repeated)
 ///   --save-folder &lt;folder&gt;   where the plugin's state and audio settings are kept (default: a folder named after
 ///                             the plugin in the user's application data)
 ///   --audio &lt;driver&gt;         None (the internal clock), ASIO, ALSA or JACK
@@ -20,7 +22,8 @@ namespace AudioPlugSharpStandalone;
 static class Program
 {
     const string Usage = """
-        Usage: AudioPlugSharpStandalone [options] <plugin.dll>
+        Usage: AudioPlugSharpStandalone [options] [<plugin.dll> ...]
+          --plugins <folder>       another folder with plugins to load from (can be repeated)
           --save-folder <folder>   where the plugin's state and audio settings are kept
           --audio <driver>         None (the internal clock), ASIO, ALSA or JACK
           --audio-device <name>    the driver's device
@@ -47,7 +50,9 @@ static class Program
 
     static int Run(string[] args)
     {
-        string? pluginPath = null, saveFolder = null, driver = null, device = null;
+        string? saveFolder = null, driver = null, device = null;
+        var pluginPaths = new List<string>();
+        var pluginFolders = new List<string>();
         int? sampleRate = null, bufferSize = null;
         bool listAudio = false;
         for (int i = 0; i < args.Length; i++)
@@ -55,6 +60,7 @@ static class Program
             string? Value() => i + 1 < args.Length ? args[++i] : null;
             switch (args[i])
             {
+                case "--plugins": pluginFolders.Add(Value() ?? throw Fail()); break;
                 case "--save-folder": saveFolder = Value() ?? throw Fail(); break;
                 case "--audio": driver = Value() ?? throw Fail(); break;
                 case "--audio-device": device = Value() ?? throw Fail(); break;
@@ -62,36 +68,41 @@ static class Program
                 case "--buffer-size": bufferSize = Number(Value()); break;
                 case "--list-audio": listAudio = true; break;
                 default:
-                    if (pluginPath != null || args[i].StartsWith("--"))
+                    if (args[i].StartsWith("--"))
                         throw Fail();
-                    pluginPath = args[i];
+                    pluginPaths.Add(args[i]);
                     break;
             }
         }
 
         if (listAudio)
             return ListAudio();
-        if (pluginPath == null)
-            throw Fail();
 
-        IAudioPlugin plugin;
-        try
+        StandaloneHost host;
+
+        if ((pluginPaths.Count == 1) && (pluginFolders.Count == 0))
         {
-            plugin = PluginLoader.Load(pluginPath);
+            try
+            {
+                host = new StandaloneHost(PluginLoader.Load(pluginPaths[0]));
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine($"Could not load {pluginPaths[0]}: {e.Message}");
+
+                return 1;
+            }
         }
-        catch (Exception e)
+        else
         {
-            Console.Error.WriteLine($"Could not load {pluginPath}: {e.Message}");
-            return 1;
+            host = new StandaloneHost(pluginFolders, pluginPaths);
         }
 
-        var host = new StandaloneHost(plugin)
-        {
-            AudioDriver = driver,
-            AudioDevice = device,
-            AudioSampleRate = sampleRate,
-            AudioBufferSize = bufferSize,
-        };
+        host.AudioDriver = driver;
+        host.AudioDevice = device;
+        host.AudioSampleRate = sampleRate;
+        host.AudioBufferSize = bufferSize;
+
         if (saveFolder != null) host.SaveFolder = Path.GetFullPath(saveFolder);
         try
         {

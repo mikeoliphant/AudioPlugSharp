@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Runs an AudioPlugSharp plugin as an application. StandaloneHost implements IAudioHost, owns the plugin and its
-    window, and drives its editor as the DAW adapters do. Managed only. Audio through AudioIOSharp (its NuGet
-    package): ASIO, ALSA, JACK, or its internal clock when there's no device. The status strip
-    below the editor is a UILayout layout of the host's own (UILayout's packages, or a checkout: UILayout.props): a
-    plugin's UILayout is a separate copy, in the plugin's load context.
+    Runs an AudioPlugSharp plugin as an application. StandaloneHost owns the plugin (a PluginInstance, the IAudioHost
+    it sees) and its window, and drives its editor as the DAW adapters do. Managed only. Audio through AudioIOSharp
+    (its NuGet package): ASIO, ALSA, JACK, or its internal clock when there's no device. The status strip below the
+    editor is a UILayout layout of the host's own (UILayout's packages, or a checkout: UILayout.props): a plugin's
+    UILayout is a separate copy, in the plugin's load context.
 
     As a program, it runs any plugin from its build output: AudioPlugSharpStandalone <plugin.dll>. As a library, an
     application can run its own plugin: StandaloneHost.ForPlugin<MyPlugin>().Run(). Either way the plugin loads in a

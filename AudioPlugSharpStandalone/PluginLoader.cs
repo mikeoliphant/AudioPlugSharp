@@ -71,14 +71,27 @@ public static class PluginLoader
     /// </summary>
     internal static IAudioPluginEditor LoadGeneratedEditor(IReadOnlyList<AudioPluginParameter> parameters, uint minWidth, string name)
     {
-        Type editorType = typeof(AudioPlugSharpUILayout.GeneratedEditor);
+        return LoadEditor(typeof(AudioPlugSharpUILayout.GeneratedEditor), "Generated editor", parameters, minWidth, name);
+    }
+
+    /// <summary>Creates the list of plugins (<see cref="RackEditor"/>, its constructor's arguments), in a context of its
+    /// own as a generated editor is.</summary>
+    internal static IAudioPluginEditor LoadRackEditor(Func<int> getVersion, Func<string> getMessage, Func<string[]> getPlugins,
+        Func<string[]> findAvailable, Action<int> load, Action<int> open, Action<int> toggleFullscreen, Action<int> remove)
+    {
+        return LoadEditor(typeof(RackEditor), "Plugin list", getVersion, getMessage, getPlugins, findAvailable, load, open,
+            toggleFullscreen, remove);
+    }
+
+    static IAudioPluginEditor LoadEditor(Type editorType, string contextName, params object[] arguments)
+    {
         AssemblyName assemblyName = editorType.Assembly.GetName();
 
-        var context = new PluginLoadContext(ApplicationPath(), "Generated editor");
+        var context = new PluginLoadContext(ApplicationPath(), contextName);
         Assembly assembly = context.LoadFromAssemblyName(assemblyName);
         Type type = assembly.GetType(editorType.FullName!, throwOnError: true)!;
 
-        return (IAudioPluginEditor)Activator.CreateInstance(type, parameters, minWidth, name)!;
+        return (IAudioPluginEditor)Activator.CreateInstance(type, arguments)!;
     }
 
     // The application's assembly, whose .deps.json resolves what it's built with.

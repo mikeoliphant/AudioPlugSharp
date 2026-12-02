@@ -6,7 +6,8 @@ using UILayout.Windowing;
 namespace AudioPlugSharpStandalone;
 
 /// <summary>
-/// Runs a plugin as an application. The host owns the plugin, its audio and its window: it opens the plugin's
+/// Runs a plugin as an application. The host owns the plugin (a <see cref="PluginInstance"/>, which is the host the
+/// plugin sees), the audio device and the window: it opens the plugin's
 /// editor in a window of its own and drives it as the DAW adapters do (IAudioPluginEditor: open, idle, input,
 /// resize, scale, close), so the same editor code runs in a DAW and standalone.
 ///
@@ -24,27 +25,28 @@ namespace AudioPlugSharpStandalone;
 /// <see cref="AudioDevice"/>, <see cref="AudioSampleRate"/> and <see cref="AudioBufferSize"/> change it for a run (and
 /// from then on).
 ///
+/// A host without a plugin of its own (the AudioPlugSharpStandalone program without one) loads plugins while it runs: its
+/// window shows the list of them instead of an editor, and each has a window (<see cref="PluginRack"/>).
+///
 /// The status strip below the editor shows the audio device and opens the audio settings. An app that opens them from
 /// its own UI hides it (<see cref="StatusStripMode"/>) and calls <see cref="IStandaloneHost.ShowAudioSettings"/>.
 /// </summary>
-public class StandaloneHost : IStandaloneHost
+public class StandaloneHost
 {
-    readonly IAudioPlugin plugin;
-    readonly IAudioPluginProcessor processor;
+    // The plugin, for a host of one; or the plugins loaded while it runs (internal constructor without a plugin).
+    readonly PluginInstance? instance;
+    readonly PluginRack? rack;
+
+    readonly PluginMixer mixer = new();
+    readonly string name;
     // The plugin's editor, or one generated from its parameters (RunWindow).
     IAudioPluginEditor? editor;
 
     AudioEngine? engine;
-    PortBinding? inputBinding, outputBinding;
-    bool processing;
-    Exception? processFailure;
     // Since the device last started or changed its format: blocks and the frames in them, and the dropouts in the first
     // second (a device can resync as it starts, before anything is heard) and after it.
     long blocks, frames, startupDropouts, dropouts;
     const double StartupSeconds = 1;
-    // The time spent processing (Stopwatch ticks, never reset), for the plugin's load in the status strip.
-    long busyTicks;
-
     // What went on while processing, recorded on the audio thread without allocating and logged only when processing
     // stops, so finding out about dropouts can't cause more: each dropout's position, with the garbage collections and GC
     // pause so far (process-wide, so they show whether a collection came with it), and the plugin's allocations.
@@ -54,7 +56,6 @@ public class StandaloneHost : IStandaloneHost
     readonly int[] dropoutCollections = new int[MaxRecordedDropouts * 3];
     readonly long[] dropoutPauseTicks = new long[MaxRecordedDropouts];
     int recordedDropouts;
-    long pluginAllocatedBytes;
     readonly int[] startCollections = new int[3];
     long startPauseTicks;
     DateTime startTime;
@@ -67,14 +68,41 @@ public class StandaloneHost : IStandaloneHost
 
     // The plugin must come from PluginLoader (a load context of its own).
     internal StandaloneHost(IAudioPlugin plugin)
+        : this(plugin?.PluginName ?? throw new ArgumentNullException(nameof(plugin)))
     {
-        this.plugin = plugin ?? throw new ArgumentNullException(nameof(plugin));
-        processor = plugin.Processor;
-        editor = plugin.Editor;
-        SaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), plugin.PluginName);
+        instance = new PluginInstance(plugin)
+        {
+            AudioSettingsRequested = ShowAudioSettings,
+            WindowRequested = WindowRequested,
+        };
+
+        mixer.Add(instance);
     }
 
-    public IAudioPlugin Plugin => plugin;
+    // A host for plugins loaded while it runs (PluginRack), from the installed ones and those in pluginFolders. Those in
+    // pluginPaths are loaded at the start.
+    internal StandaloneHost(IReadOnlyList<string> pluginFolders, IReadOnlyList<string> pluginPaths)
+        : this("AudioPlugSharpStandalone")
+    {
+        rack = new PluginRack(mixer, ShowAudioSettings, pluginFolders);
+
+        startupPlugins = pluginPaths;
+    }
+
+    StandaloneHost(string name)
+    {
+        this.name = name;
+
+        SaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), name);
+    }
+
+    readonly IReadOnlyList<string> startupPlugins = [];
+
+    // Whether MIDI inputs are offered: for a plugin that takes MIDI, and always for plugins loaded while it runs.
+    bool HasMidiInput => instance?.HasMidiInput ?? true;
+
+    /// <summary>The plugin, for a host of one.</summary>
+    public IAudioPlugin? Plugin => instance?.Plugin;
 
     /// <summary>Where the plugin's state is kept between runs (as by AudioPlugSharp 0.7's standalone hosts), and the
     /// audio settings.</summary>
@@ -95,7 +123,7 @@ public class StandaloneHost : IStandaloneHost
 
     /// <summary>When the status strip shows: <see cref="StatusStripMode.Always"/> (the default), or
     /// <see cref="StatusStripMode.WhenNeeded"/> for an app that opens the audio settings itself
-    /// (<see cref="ShowAudioSettings"/>). Set before <see cref="Run"/>.</summary>
+    /// (<see cref="IStandaloneHost.ShowAudioSettings"/>). Set before <see cref="Run"/>.</summary>
     public StatusStripMode StatusStripMode { get; set; } = StatusStripMode.Always;
 
     /// <summary>The audio engine, while <see cref="Run"/> runs.</summary>
@@ -110,17 +138,14 @@ public class StandaloneHost : IStandaloneHost
         // Also for applications of their own (ForPlugin); once per process.
         Logger.LogUnhandledExceptions();
 
-        plugin.Host = this;
-        processor.Initialize();
-        PrepareParameters();
-        editsEnabled = true;
-        LoadState();
-        BitsPerSample = (processor.SampleFormatsSupported & EAudioBitsPerSample.Bits32) != 0 ? EAudioBitsPerSample.Bits32 : EAudioBitsPerSample.Bits64;
-
-        hasMidiInput = processor.HasMidiInput;
+        if (instance != null)
+        {
+            instance.SaveFolder = SaveFolder;
+            instance.Initialize();
+        }
 
         settings = AudioSettings.Load(SaveFolder);
-        engine = new AudioEngine(StartupConfig(settings), AudioEngine.PlatformDrivers(plugin.PluginName), LastConfigFor);
+        engine = new AudioEngine(StartupConfig(settings), AudioEngine.PlatformDrivers(name), LastConfigFor);
         engine.Log += (level, message) => Logger.Log($"Audio: {message}");
         engine.StateChanged += () => audioStateChanged = true; // shown in the status strip, on the UI thread
         // The engine went back to no device after the device failed: that's the configuration from now on.
@@ -150,17 +175,14 @@ public class StandaloneHost : IStandaloneHost
             engine.Detach(client).GetAwaiter().GetResult();
             settings.Remember(engine.Config);
             engine.Dispose();
-            if (processing)
-            {
-                processor.Stop();
-                processing = false;
+            if (mixer.Stop())
                 ReportProcessing();
-            }
-            SaveState();
+            instance?.SaveState();
             settings.Save(SaveFolder);
-            inputBinding?.Dispose();
-            outputBinding?.Dispose();
-            if (processFailure != null) Logger.Log("Processing failed: " + processFailure);
+            instance?.Dispose();
+            rack?.Dispose();
+            mixer.Dispose();
+            if (instance?.ProcessFailure != null) Logger.Log("Processing failed: " + instance.ProcessFailure);
         }
     }
 
@@ -206,59 +228,11 @@ public class StandaloneHost : IStandaloneHost
         });
     }
 
-    // Whether the plugin takes MIDI input (IAudioPluginProcessor.HasMidiInput), read once it's initialized.
-    bool hasMidiInput;
-
     // The configuration last used with a driver, for the engine to go back to.
     AudioConfig? LastConfigFor(string driver) => settings.For(driver) is AudioConfig c ? WithoutUnusedMidi(c) : null;
 
     // No MIDI inputs opened for a plugin that doesn't take MIDI (a WinMM input can be open in only one program).
-    AudioConfig WithoutUnusedMidi(AudioConfig config) => hasMidiInput ? config : config with { MidiInputs = null };
-
-    // ---- state --------------------------------------------------------------------------------------------------
-
-    string SaveFile => Path.Combine(SaveFolder, "SaveData");
-
-    void LoadState()
-    {
-        if (!File.Exists(SaveFile)) return;
-        editsEnabled = false; // restoring sets every parameter's edit value; the processor gets the values directly
-        try
-        {
-            processor.RestoreState(File.ReadAllBytes(SaveFile));
-        }
-        catch (Exception e)
-        {
-            Logger.Log("Could not load the saved state: " + e);
-        }
-        finally
-        {
-            editsEnabled = true;
-        }
-    }
-
-    void SaveState()
-    {
-        try
-        {
-            byte[] data = processor.SaveState() ?? [];
-            Directory.CreateDirectory(SaveFolder);
-            File.WriteAllBytes(SaveFile, data);
-        }
-        catch (Exception e)
-        {
-            Logger.Log("Could not save the state: " + e);
-        }
-    }
-
-    // ---- IAudioHost: transport ----------------------------------------------------------------------------------
-
-    public double SampleRate { get; private set; } = ClockDriver.DefaultSampleRate;
-    public uint MaxAudioBufferSize { get; private set; }
-    public uint CurrentAudioBufferSize { get; private set; }
-    public EAudioBitsPerSample BitsPerSample { get; private set; }
-    public double BPM => 120;
-    public long CurrentProjectSample { get; private set; }
+    AudioConfig WithoutUnusedMidi(AudioConfig config) => HasMidiInput ? config : config with { MidiInputs = null };
 
     /// <summary>Dropouts while running, since the device last started or changed its format (after its first second;
     /// see <see cref="StartupDropouts"/>): the device's resyncs and callbacks that overran (ASIO), JACK's xruns, and the
@@ -268,11 +242,10 @@ public class StandaloneHost : IStandaloneHost
     /// <summary>Dropouts in the first second after the device started or changed its format: a device can resync as it
     /// starts, before anything is heard.</summary>
     public long StartupDropouts => Interlocked.Read(ref startupDropouts);
-    public bool IsPlaying => false;
 
     // ---- the plugin on the device -------------------------------------------------------------------------------
 
-    /// <summary>The plugin as the audio engine's client.</summary>
+    /// <summary>The host as the audio engine's client: it runs the plugin.</summary>
     class Client(StandaloneHost host) : IAudioClient
     {
         public void Prepare(AudioFormat format) => host.Prepare(format);
@@ -284,22 +257,10 @@ public class StandaloneHost : IStandaloneHost
     // for the device's rate and buffer size, and its ports for the device's channels.
     void Prepare(AudioFormat format)
     {
-        if (processing)
-        {
-            processor.Stop();
-            processing = false;
+        if (mixer.Stop())
             ReportProcessing();
-        }
-        SampleRate = format.SampleRate;
-        MaxAudioBufferSize = (uint)Math.Max(format.MaxFrames, 1);
-        processor.InitializeProcessing();
-        processor.SetMaxAudioBufferSize(MaxAudioBufferSize, BitsPerSample);
-        inputBinding?.Dispose();
-        outputBinding?.Dispose();
-        inputBinding = new PortBinding(processor.InputPorts, input: true, MaxAudioBufferSize, BitsPerSample);
-        outputBinding = new PortBinding(processor.OutputPorts, input: false, MaxAudioBufferSize, BitsPerSample);
-        processor.Start();
-        processing = true;
+
+        mixer.Start(format);
         startTime = DateTime.Now;
         for (int g = 0; g < 3; g++)
             startCollections[g] = GC.CollectionCount(g);
@@ -310,60 +271,16 @@ public class StandaloneHost : IStandaloneHost
 
     // ---- audio thread -------------------------------------------------------------------------------------------
 
-    bool blockEventsDispatched;
-
-    // The block's MIDI, copied from the device's (its span lasts only for the callback, and can't be kept in a field)
-    // for ProcessEvents to dispatch at its offsets; and where in the block ProcessEvents has got to.
-    const int MaxMidiEvents = 1024;
-    readonly MidiEvent[] midi = new MidiEvent[MaxMidiEvents];
-    int midiCount, midiNext, eventCursor;
-
     void ProcessBlock(in AudioBuffers buffers)
     {
-        int frames = buffers.Frames;
-        if (!processing || frames > MaxAudioBufferSize || inputBinding == null || outputBinding == null)
-        {
-            buffers.ClearOutputs();
+        if (!mixer.ProcessBlock(buffers))
             return;
-        }
-        long blockStart = Stopwatch.GetTimestamp();
-        CurrentAudioBufferSize = (uint)frames;
-        blockEventsDispatched = false;
 
-        midiCount = hasMidiInput ? Math.Min(buffers.Midi.Length, MaxMidiEvents) : 0;
-        buffers.Midi[..midiCount].CopyTo(midi);
-        midiNext = 0;
-        eventCursor = 0;
-
-        inputBinding.Bind(buffers, frames);
-        outputBinding.Bind(buffers, frames);
-        try
-        {
-            long allocated = GC.GetAllocatedBytesForCurrentThread();
-            processor.PreProcess();
-            processor.Process();
-            processor.PostProcess();
-            pluginAllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - allocated;
-            outputBinding.Finish(buffers, frames);
-        }
-        catch (Exception e)
-        {
-            processFailure ??= e; // logged when the host stops; logging here would allocate on every block
-            buffers.ClearOutputs();
-        }
-
-        // As in a DAW: every parameter's clock moves on by the block, so an unfinished ramp carries on into the next.
-        var parameters = processor.Parameters;
-        if (parameters != null)
-            for (int i = 0; i < parameters.Count; i++)
-                parameters[i].ResetParameterChange(frames);
-
-        CurrentProjectSample += frames;
-        Volatile.Write(ref busyTicks, busyTicks + Stopwatch.GetTimestamp() - blockStart);
+        int frames = buffers.Frames;
         int lost = buffers.Xruns + (buffers.Skipped > 0 ? 1 : 0);
         if (lost > 0)
         {
-            Interlocked.Add(ref this.frames < StartupSeconds * SampleRate ? ref startupDropouts : ref dropouts, lost);
+            Interlocked.Add(ref this.frames < StartupSeconds * mixer.SampleRate ? ref startupDropouts : ref dropouts, lost);
             if (recordedDropouts < MaxRecordedDropouts)
             {
                 int r = recordedDropouts++;
@@ -382,13 +299,13 @@ public class StandaloneHost : IStandaloneHost
     // Times are from when processing started (logged), so they line up with the plugin's own log lines.
     void ReportProcessing()
     {
-        Logger.Log($"Audio: started {startTime:HH:mm:ss.fff}: {blocks} blocks at {SampleRate} Hz ({frames / SampleRate:F1} s), " +
+        Logger.Log($"Audio: started {startTime:HH:mm:ss.fff}: {blocks} blocks at {mixer.SampleRate} Hz ({frames / mixer.SampleRate:F1} s), " +
                    $"{Interlocked.Read(ref dropouts)} dropout(s) while running, {Interlocked.Read(ref startupDropouts)} while starting");
 
         var collections = Enumerable.Range(0, 3).Select(g => GC.CollectionCount(g) - startCollections[g]).ToArray();
         double pause = TimeSpan.FromTicks(GC.GetTotalPauseDuration().Ticks - startPauseTicks).TotalMilliseconds;
         Logger.Log($"Audio: GCs while processing: gen0 {collections[0]}, gen1 {collections[1]}, gen2 {collections[2]} " +
-                   $"(total pause {pause:F1} ms); the plugin allocated {pluginAllocatedBytes:N0} bytes on the audio thread");
+                   $"(total pause {pause:F1} ms); the plugin allocated {mixer.AllocatedBytes:N0} bytes on the audio thread");
 
         if (recordedDropouts > 0)
         {
@@ -405,9 +322,9 @@ public class StandaloneHost : IStandaloneHost
                         gens.Add($"gen{g} {since}");
                 }
                 double sincePause = TimeSpan.FromTicks(dropoutPauseTicks[r] - previousPause).TotalMilliseconds;
-                string what = dropoutFrames[r] < StartupSeconds * SampleRate ? ", starting" : "";
+                string what = dropoutFrames[r] < StartupSeconds * mixer.SampleRate ? ", starting" : "";
                 string gc = gens.Count > 0 ? $"GCs since the last: {string.Join(", ", gens)}, {sincePause:F1} ms pause" : "no GC since the last";
-                lines.Add($"{dropoutFrames[r] / SampleRate:F2} s ({dropoutLost[r]}{what}; {gc})");
+                lines.Add($"{dropoutFrames[r] / mixer.SampleRate:F2} s ({dropoutLost[r]}{what}; {gc})");
                 previous = dropoutCollections[(r * 3)..(r * 3 + 3)];
                 previousPause = dropoutPauseTicks[r];
             }
@@ -420,114 +337,7 @@ public class StandaloneHost : IStandaloneHost
         Interlocked.Exchange(ref dropouts, 0);
         Interlocked.Exchange(ref startupDropouts, 0);
         recordedDropouts = 0;
-        pluginAllocatedBytes = 0;
-    }
-
-    // As in the bridge: the events due by the current position are dispatched (MIDI at its own offsets), and the
-    // segment ends where the next MIDI event is due, or at the block's end. Parameter edits all come in the first call.
-    public int ProcessEvents()
-    {
-        if (!blockEventsDispatched)
-        {
-            blockEventsDispatched = true;
-            DispatchParameterChanges();
-        }
-
-        int frames = (int)CurrentAudioBufferSize;
-
-        while ((midiNext < midiCount) && (midi[midiNext].Offset <= eventCursor))
-            DispatchMidi(midi[midiNext++]);
-
-        eventCursor = (midiNext < midiCount) ? Math.Min(midi[midiNext].Offset, frames) : frames;
-
-        return eventCursor;
-    }
-
-    public void ProcessAllEvents()
-    {
-        int frames = (int)CurrentAudioBufferSize;
-        int next;
-
-        do
-        {
-            next = ProcessEvents();
-        }
-        while (next < frames);
-    }
-
-    // A MIDI message as the plugin's events, as a DAW adapter passes them on: notes (a note on at velocity 0 is a note
-    // off), poly pressure, and controllers mapped to parameters (AudioPluginBase.AddMidiControllerMapping).
-    void DispatchMidi(in MidiEvent e)
-    {
-        int offset = e.Offset;
-
-        switch (e.Command)
-        {
-            case 0x90 when e.Data2 > 0:
-                processor.HandleNoteOn(e.Channel, e.Data1, e.Data2 / 127f, offset);
-                break;
-            case 0x90:
-                processor.HandleNoteOff(e.Channel, e.Data1, 0, offset);
-                break;
-            case 0x80:
-                processor.HandleNoteOff(e.Channel, e.Data1, e.Data2 / 127f, offset);
-                break;
-            case 0xA0:
-                processor.HandlePolyPressure(e.Channel, e.Data1, e.Data2 / 127f, offset);
-                break;
-            case 0xB0:
-                if (processor.GetParameterByMidiController(e.Data1) is { } mapped)
-                    processor.HandleParameterChange(mapped, e.Data2 / 127.0, offset);
-                break;
-        }
-    }
-
-    // No MIDI output yet.
-    public void SendNoteOn(int channel, int noteNumber, float velocity, int sampleOffset) { }
-    public void SendNoteOff(int channel, int noteNumber, float velocity, int sampleOffset) { }
-    public void SendCC(int channel, int ccNumber, int ccValue, int sampleOffset) { }
-    public void SendPolyPressure(int channel, int noteNumber, float pressure, int sampleOffset) { }
-
-    // ---- parameter edits (editor, any thread) -> processor (audio thread) ---------------------------------------
-    //
-    // Without a DAW there is no automation to record: an edit goes straight to the processor, as a change at the end
-    // of the next block (the plugin ramps to it across the block, as with a DAW's echo of the edit). The latest value
-    // per parameter wins. Lock-free and allocation-free: a value and a flag per parameter.
-
-    volatile bool editsEnabled;
-    double[] pendingValue = [];
-    int[] pending = [];
-    int anyPending;
-
-    void PrepareParameters()
-    {
-        int count = processor.Parameters?.Count ?? 0;
-        pendingValue = new double[count];
-        pending = new int[count];
-    }
-
-    public void BeginEdit(int parameter) { }
-
-    public void PerformEdit(int parameter, double normalizedValue)
-    {
-        if (!editsEnabled || (uint)parameter >= (uint)pending.Length) return;
-        Volatile.Write(ref pendingValue[parameter], normalizedValue);
-        Volatile.Write(ref pending[parameter], 1);
-        Volatile.Write(ref anyPending, 1);
-    }
-
-    public void EndEdit(int parameter) { }
-
-    void DispatchParameterChanges()
-    {
-        if (Interlocked.Exchange(ref anyPending, 0) == 0) return;
-        var parameters = processor.Parameters;
-        int last = (int)CurrentAudioBufferSize - 1;
-        for (int i = 0; i < pending.Length; i++)
-        {
-            if (Interlocked.Exchange(ref pending[i], 0) == 0) continue;
-            processor.HandleParameterChange(parameters[i], Volatile.Read(ref pendingValue[i]), Math.Max(last, 0));
-        }
+        mixer.ResetAllocatedBytes();
     }
 
     // ---- window and editor (UI thread) --------------------------------------------------------------------------
@@ -550,31 +360,16 @@ public class StandaloneHost : IStandaloneHost
     void RunWindow()
     {
         uiThreadId = Environment.CurrentManagedThreadId;
-        NativeWindowType? type = NativeWindow.PlatformWindowType;
-        bool showEditor = EditorShows(editor, type);
 
-        if (!showEditor && (processor.Parameters?.Count > 0) && (type != null))
-        {
-            try
-            {
-                IAudioPluginEditor generated = PluginLoader.LoadGeneratedEditor(processor.Parameters, NoEditorWidth, plugin.PluginName);
+        // The plugin's editor (or one generated for it), or the list of plugins
+        editor = rack != null ? rack.CreateEditor() : instance!.CreateEditor(NoEditorWidth);
 
-                if (EditorShows(generated, type))
-                {
-                    editor = generated;
-                    showEditor = true;
-                }
-            }
-            catch (Exception e)
-            {
-                Logger.Log("No generated editor: " + e.Message);
-            }
-        }
+        bool showEditor = editor != null;
 
         uint width = showEditor ? editor!.EditorWidth : NoEditorWidth, height = showEditor ? editor!.EditorHeight : 0;
         int stripHeight = StatusStrip.Height;
 
-        window = NativeWindow.CreateTopLevel(plugin.PluginName, (int)width, (int)height + stripHeight, showEditor && editor!.CanResizeEditor);
+        window = NativeWindow.CreateTopLevel(name, (int)width, (int)height + stripHeight, showEditor && editor!.CanResizeEditor);
 
         scale = window.Scale;
         editorScale = showEditor ? EditorScaleFor(scale) : scale;
@@ -586,7 +381,7 @@ public class StandaloneHost : IStandaloneHost
         try
         {
             strip = new StatusStrip(window, EditorPixels(height), window.ClientWidth, Pixels(stripHeight), scale,
-                s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false), hasMidiInput));
+                s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false), HasMidiInput));
 
             strip.Clicked += () =>
             {
@@ -624,6 +419,7 @@ public class StandaloneHost : IStandaloneHost
         window.ScaleChanged += ScaleChanged;
         window.CloseRequested += () =>
         {
+            rack?.CloseWindows();
             CloseEditor(); // while their windows still exist
             CloseStrip();
 
@@ -635,22 +431,23 @@ public class StandaloneHost : IStandaloneHost
         {
             window.Show();
             editorWindow?.Focus();
+
+            foreach (string path in startupPlugins)
+                rack!.Load(path);
+
             try
             {
                 WindowLoop.Run();
             }
             finally
             {
+                rack?.CloseWindows();
                 CloseEditor();
                 CloseStrip();
                 window.Dispose();
             }
         }
     }
-
-    // Whether the editor can be shown in this platform's windows.
-    static bool EditorShows(IAudioPluginEditor? editor, NativeWindowType? type) =>
-        editor != null && editor.HasUserInterface && type != null && editor.IsEditorWindowTypeSupported((EditorWindowType)type.Value);
 
     int Pixels(uint units) => Math.Max(1, (int)Math.Round(units * scale));
 
@@ -803,7 +600,7 @@ public class StandaloneHost : IStandaloneHost
                 y = (editorWindow.ClientHeight - height) / 2;
             }
 
-            stripDetached = strip.Detach($"{plugin.PluginName}: Audio", x, y, width, height);
+            stripDetached = strip.Detach($"{name}: Audio", x, y, width, height);
         }
         else if (!PanelOpen && stripDetached)
         {
@@ -880,6 +677,8 @@ public class StandaloneHost : IStandaloneHost
             editor!.EditorIdle(secondsElapsed);
         }
 
+        rack?.Idle(secondsElapsed);
+
         if (audioSettingsRequested)
         {
             audioSettingsRequested = false;
@@ -887,7 +686,9 @@ public class StandaloneHost : IStandaloneHost
             if (strip != null)
             {
                 // No settings window over the fullscreen editor: it leaves fullscreen first
-                if (EditorFullscreen) SetEditorFullscreen(false);
+                if (EditorFullscreen) instance?.SetEditorFullscreen(false);
+
+                rack?.LeaveFullscreen();
 
                 strip.SetOpen(true);
             }
@@ -900,7 +701,7 @@ public class StandaloneHost : IStandaloneHost
         UpdateStatus(secondsElapsed);
     }
 
-    // ---- IStandaloneHost (any thread) ---------------------------------------------------------------------------
+    // ---- audio settings (any thread) ----------------------------------------------------------------------------
 
     volatile bool audioSettingsRequested;
 
@@ -969,9 +770,7 @@ public class StandaloneHost : IStandaloneHost
         editorWindow.SetCursorVisible(true);
         editorOpen = false;
         editor!.CloseEditor();
-        Volatile.Write(ref pendingCursorVisible, NoRequest);
-        Volatile.Write(ref pendingFullscreen, NoRequest);
-        IsEditorFullscreen = false;
+        instance?.ClearWindowRequests();
     }
 
     // Where the user moved the settings window, if they did: it opens there next time (saved with the audio settings).
@@ -1026,77 +825,57 @@ public class StandaloneHost : IStandaloneHost
         {
             sinceStatus = 0;
 
-            long busy = Volatile.Read(ref busyTicks), processed = Volatile.Read(ref frames);
+            long busy = mixer.BusyTicks, processed = Volatile.Read(ref frames);
             long busyDelta = busy - statusBusyTicks, framesDelta = processed - statusFrames;
             statusBusyTicks = busy;
             statusFrames = processed;
 
             // The time processing took, as a share of the time the audio covered. Frames start again from 0 when the
             // device restarts: that interval is skipped.
-            if (framesDelta > 0 && SampleRate > 0)
-                loadPercent = busyDelta / (double)Stopwatch.Frequency / (framesDelta / SampleRate) * 100;
+            if (framesDelta > 0 && mixer.SampleRate > 0)
+                loadPercent = busyDelta / (double)Stopwatch.Frequency / (framesDelta / mixer.SampleRate) * 100;
 
             changed = true;
         }
 
         if (changed)
-            strip.Show(StatusStrip.Describe(audioState, processing ? loadPercent : double.NaN, Interlocked.Read(ref dropouts)));
+            strip.Show(StatusStrip.Describe(audioState, mixer.IsProcessing ? loadPercent : double.NaN, Interlocked.Read(ref dropouts)));
 
         strip.Tick(secondsElapsed);
     }
 
-    // ---- IAudioHost: editor window services (any thread) --------------------------------------------------------
+    // ---- the editor's window requests (any thread) --------------------------------------------------------------
 
-    const int NoRequest = -1;
-    int pendingCursorVisible = NoRequest, pendingFullscreen = NoRequest;
-    volatile bool isEditorFullscreen;
-
-    public bool IsEditorFullscreen
+    void WindowRequested()
     {
-        get => isEditorFullscreen;
-        private set => isEditorFullscreen = value;
-    }
-
-    public void SetEditorCursorVisible(bool visible)
-    {
-        Volatile.Write(ref pendingCursorVisible, visible ? 1 : 0);
-        if (Environment.CurrentManagedThreadId == uiThreadId) ApplyWindowRequests();
-    }
-
-    public void SetEditorFullscreen(bool fullscreen)
-    {
-        Volatile.Write(ref pendingFullscreen, fullscreen ? 1 : 0);
         if (Environment.CurrentManagedThreadId == uiThreadId) ApplyWindowRequests();
     }
 
     // [UI thread] The latest cursor and fullscreen requests (an editor rendering on its own thread asks from there).
     void ApplyWindowRequests()
     {
-        if (!editorOpen) return;
-        int cursor = Interlocked.Exchange(ref pendingCursorVisible, NoRequest);
-        if (cursor != NoRequest) editorWindow!.SetCursorVisible(cursor != 0);
-        int fullscreen = Volatile.Read(ref pendingFullscreen);
+        if (!editorOpen || (instance == null)) return;
+
+        if (instance.TakeCursorRequest() is bool cursorVisible) editorWindow!.SetCursorVisible(cursorVisible);
 
         // No settings window over the fullscreen editor (nor one left behind it, nor about to open): it closes first (at
         // the strip's next tick), and the request waits for that.
-        if ((fullscreen != NoRequest) && ((fullscreen != 0) != editorWindow!.IsFullscreen) && (stripDetached || (strip?.IsOpening == true)))
+        if ((instance.FullscreenRequest is bool wanted) && (wanted != editorWindow!.IsFullscreen) && (stripDetached || (strip?.IsOpening == true)))
         {
             strip!.SetOpen(false);
 
             return;
         }
 
-        fullscreen = Interlocked.Exchange(ref pendingFullscreen, NoRequest);
-
-        if (fullscreen != NoRequest && (fullscreen == 0 || editor!.CanResizeEditor))
+        if ((instance.TakeFullscreenRequest() is bool fullscreen) && (!fullscreen || editor!.CanResizeEditor))
         {
             bool wasFullscreen = editorWindow!.IsFullscreen;
 
-            IsEditorFullscreen = editorWindow.SetFullscreen(fullscreen != 0);
+            instance.IsEditorFullscreen = editorWindow.SetFullscreen(fullscreen);
 
             // Back in the window, which kept its size: the editor and strip laid out in it again (the strip may have
             // come or gone, or been put back, meanwhile)
-            if (wasFullscreen && !IsEditorFullscreen) ArrangeChildren(window!.ClientWidth, window.ClientHeight);
+            if (wasFullscreen && !instance.IsEditorFullscreen) ArrangeChildren(window!.ClientWidth, window.ClientHeight);
         }
     }
 }
