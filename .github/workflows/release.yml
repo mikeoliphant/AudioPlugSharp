@@ -1,0 +1,164 @@
+# Makes a release, by hand (Actions > Release > Run workflow): checks the version and the tag, runs the whole Build
+# workflow on the commit (the native adapters on every platform, the tests, the packages and their smoke tests), then
+# creates a draft GitHub release on the tag v<version> with the packages Build made (and their symbols) attached and no
+# notes. Write the notes and publish it on GitHub; the packages aren't pushed to nuget.org here.
+#
+# Packages: AudioPlugSharp, AudioPlugSharpBridge (no symbols: nothing to compile against), AudioPlugSharpUILayout,
+# AudioPlugSharpWPF and AudioPlugSharpStandalone. One version for all of them, <Version> in Package.props, so a local
+# pack, the packages and the release agree: set it and commit it before running this. The UILayout packages they
+# depend on (UILayoutVersion in UILayout.props) must be on nuget.org already. The tag input is optional; if given, it
+# must be v<version>. A version with a suffix (0.8.0-preview.1) makes a pre-release.
+#
+# The tag is made on the commit the workflow runs on, and pushed only once the packages are built and tested, so a
+# failed run leaves nothing behind. A tag already on this commit is reused; one on another commit is refused (the
+# version wasn't bumped). To release an existing tag, choose the tag in "Use workflow from". A tag that already has a
+# release (a draft or published) is refused: delete a draft on GitHub to run again, so its notes aren't lost to a
+# rerun.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag: leave empty for v<version in Package.props>, or give it to check (v0.8.0)"
+        required: false
+
+# One release at a time
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  # Before the long build: the version, and whether the tag and the release can be made
+  check:
+    name: Check the version and the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+      sha: ${{ steps.check.outputs.sha }}
+      new_tag: ${{ steps.check.outputs.new_tag }}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Check
+      id: check
+      env:
+        REQUESTED_TAG: ${{ inputs.tag }}
+      run: |
+        version=$(dotnet msbuild AudioPlugSharp/AudioPlugSharp.csproj -nologo -getProperty:Version | tr -d '[:space:]')
+        if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+          echo "The version '$version' (Package.props) isn't like 0.8.0 (or 0.8.0-preview.1)."; exit 1
+        fi
+
+        tag="v$version"
+        if [ -n "$REQUESTED_TAG" ] && [ "$REQUESTED_TAG" != "$tag" ]; then
+          echo "The tag asked for is $REQUESTED_TAG, but the version makes it $tag."; exit 1
+        fi
+
+        # gh release view finds drafts too
+        if gh release view "$tag" --json isDraft > release.json 2> /dev/null; then
+          if [ "$(jq -r .isDraft release.json)" = "true" ]; then
+            echo "There's a draft release $tag. Delete it on GitHub, then run this again."
+          else
+            echo "$tag is already released: bump the version in Package.props."
+          fi
+          exit 1
+        fi
+
+        rm release.json
+
+        sha=$(git rev-parse HEAD)
+        if existing=$(git rev-parse -q --verify "refs/tags/$tag^{commit}"); then
+          if [ "$existing" != "$sha" ]; then
+            echo "$tag is on $existing, not this commit ($sha): bump the version, or run this from the tag."
+            exit 1
+          fi
+
+          echo "$tag is already on this commit: reusing it."
+          new_tag=false
+        else
+          echo "$tag is new: it will be made on $sha."
+          new_tag=true
+        fi
+
+        {
+          echo "version=$version"
+          echo "tag=$tag"
+          echo "sha=$sha"
+          echo "new_tag=$new_tag"
+        } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: check
+    uses: ./.github/workflows/build.yml
+
+  release:
+    name: Release (${{ needs.check.outputs.tag }})
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: ${{ needs.check.outputs.tag }}
+      SHA: ${{ needs.check.outputs.sha }}
+      NEW_TAG: ${{ needs.check.outputs.new_tag }}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Download the packages
+      uses: actions/download-artifact@v4
+      with:
+        name: nuget-packages
+        path: packages
+
+    - name: Check the packages
+      run: |
+        files=()
+        for p in AudioPlugSharp AudioPlugSharpBridge AudioPlugSharpUILayout AudioPlugSharpWPF AudioPlugSharpStandalone; do
+          files+=("packages/$p.$VERSION.nupkg")
+        done
+        for p in AudioPlugSharp AudioPlugSharpUILayout AudioPlugSharpWPF AudioPlugSharpStandalone; do
+          files+=("packages/$p.$VERSION.snupkg")
+        done
+
+        for f in "${files[@]}"; do
+          [ -f "$f" ] || { echo "missing $f"; ls packages; exit 1; }
+        done
+
+        echo "FILES=${files[*]}" >> "$GITHUB_ENV"
+
+    - name: Push the tag
+      if: env.NEW_TAG == 'true'
+      run: |
+        git tag "$TAG" "$SHA"
+
+        git push origin "refs/tags/$TAG"
+
+    - name: Create the draft release
+      run: |
+        flags=()
+        if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+
+        gh release create "$TAG" $FILES --verify-tag --draft --title "AudioPlugSharp $VERSION" --notes "" "${flags[@]}"

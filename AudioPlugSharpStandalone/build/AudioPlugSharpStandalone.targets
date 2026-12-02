@@ -1,0 +1,10 @@
+<Project>
+
+	<!--
+		From the AudioPlugSharpStandalone package: an application built on StandaloneHost.ForPlugin gets AppPublish.targets
+		(a publish puts the executable alone in the publish folder, everything else in lib/). Set
+		AudioPlugSharpAppPublish to false to publish as usual.
+	-->
+	<Import Project="$(MSBuildThisFileDirectory)AppPublish.targets" Condition="'$(AudioPlugSharpAppPublish)' != 'false'" />
+
+</Project>

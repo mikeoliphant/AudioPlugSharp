@@ -4,18 +4,12 @@
 		<TargetFramework>net10.0-windows</TargetFramework>
 		<UseWPF>true</UseWPF>
 		<UseWindowsForms>true</UseWindowsForms>
-		<Version>0.8.0</Version>
-		<Authors>Mike Oliphant</Authors>
 		<Description>Add WPF GUI to your AudioPlugSharp plugin.</Description>
-		<PackageLicenseExpression>MIT</PackageLicenseExpression>
-		<PublishRepositoryUrl>true</PublishRepositoryUrl>
-		<IncludeSymbols>true</IncludeSymbols>
-		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
-		<EmbedUntrackedSources>true</EmbedUntrackedSources>
 		<GeneratePackageOnBuild>true</GeneratePackageOnBuild>
 		<AllowUnsafeBlocks>True</AllowUnsafeBlocks>
-		<PackageReadmeFile>README.md</PackageReadmeFile>
 	</PropertyGroup>
+
+	<Import Project="..\Package.props" />
 
 	<ItemGroup>
 		<None Remove="Images\DialBackground.png" />
@@ -39,7 +33,6 @@
 		<None Update="EditorView.xaml">
 			<Generator>MSBuild:Compile</Generator>
 		</None>
-		<None Include="..\README.md" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
 	<ItemGroup>

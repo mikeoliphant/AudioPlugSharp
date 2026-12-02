@@ -33,14 +33,14 @@
     every plugin's output. The adapters come from the native build (CMake), which stages them in bin/native/<rid>/;
     a package holds every platform staged there (CI collects them).
   -->
+  <Import Project="..\Package.props" />
+
   <PropertyGroup>
     <PackageId>AudioPlugSharpBridge</PackageId>
-    <Version>0.8.0</Version>
-    <Authors>Mike Oliphant</Authors>
     <Description>Load AudioPlugSharp plugins in DAWs: CLAP and VST3 on Windows and Linux.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
     <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- No symbols package: nothing in lib/ -->
+    <IncludeSymbols>false</IncludeSymbols>
     <!-- NU5128, NU5100: no lib/, and the bridge assembly outside lib/, on purpose (see above) -->
     <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);ApsBridgeFilesInPackage</TargetsForTfmSpecificContentInPackage>
@@ -49,7 +49,6 @@
   <ItemGroup>
     <None Include="build/AudioPlugSharpBridge.props;build/AudioPlugSharpBridge.targets" Pack="true" PackagePath="build/" />
     <None Include="bin/native/**/*" Pack="true" PackagePath="native/" />
-    <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <Target Name="ApsBridgeFilesInPackage">

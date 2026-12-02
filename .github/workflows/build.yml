@@ -8,11 +8,14 @@ on:
   push:
     branches: [master, crossplatform]
     paths-ignore: ['**.md', 'Docs/**']
+  # release.yml runs it all (build, tests, packages) before making a release from the packages
+  workflow_call:
 
-# A newer push to the same branch (or pull request) cancels the run still going for the older one
+# A newer push to the same branch (or pull request) cancels the run still going for the older one. Called from
+# release.yml, github.workflow is "Release": a release isn't cancelled by a push, nor a push's run by a release.
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.workflow != 'Release' }}
 
 env:
   DOTNET_NOLOGO: true
@@ -190,9 +193,16 @@ jobs:
       # GeneratePackageOnBuild=false: those projects pack on every build, which inside dotnet pack (on a clean
       # checkout) runs before the assembly exists (NU5026); here the pack happens once, after the build.
       run: |
-        for p in AudioPlugSharp AudioPlugSharpWPF AudioPlugSharpBridge; do
+        for p in AudioPlugSharp AudioPlugSharpWPF AudioPlugSharpBridge AudioPlugSharpUILayout AudioPlugSharpStandalone; do
           dotnet pack "$p/$p.csproj" -c Release -o packages -p:GeneratePackageOnBuild=false
         done
+
+        # The smoke tests reference these exact versions (a floating version skips pre-releases, or could take a
+        # newer one from nuget.org)
+        {
+          echo "APS_VERSION=$(dotnet msbuild AudioPlugSharp/AudioPlugSharp.csproj -nologo -getProperty:Version | tr -d '[:space:]')"
+          echo "UILAYOUT_VERSION=$(dotnet msbuild AudioPlugSharpUILayout/AudioPlugSharpUILayout.csproj -nologo -getProperty:UILayoutVersion | tr -d '[:space:]')"
+        } >> "$GITHUB_ENV"
 
     - name: The bridge package has every platform
       run: |
@@ -215,13 +225,13 @@ jobs:
       run: |
         mkdir smoke
         cp Examples/SimpleExample/SimpleExamplePlugin.cs smoke/
-        cat > smoke/SmokePlugin.csproj <<'EOF'
+        cat > smoke/SmokePlugin.csproj <<EOF
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
             <TargetFramework>net10.0</TargetFramework>
           </PropertyGroup>
           <ItemGroup>
-            <PackageReference Include="AudioPlugSharpBridge" Version="*" />
+            <PackageReference Include="AudioPlugSharpBridge" Version="$APS_VERSION" />
           </ItemGroup>
         </Project>
         EOF
@@ -254,6 +264,45 @@ jobs:
           if grep -q WindowsDesktop "$f"; then echo "$f asks for the Windows Desktop framework"; exit 1; fi
         done
         echo "runtime configs ok"
+
+    - name: Smoke test (a UILayout plugin built from the packages)
+      # UILayoutExample's source and icon in a project that references the packages as an author would: the bridge,
+      # AudioPlugSharpUILayout (with UILayout's packages from nuget.org) and UILayout's image processor. Its sheets
+      # must combine the three sets of images, and its bundles must carry the licenses.
+      run: |
+        mkdir -p uismoke/Images
+        cp Examples/UILayoutExample/UILayoutExamplePlugin.cs uismoke/
+        cp Examples/UILayoutExample/Images/*.svg uismoke/Images/
+        cp smoke/nuget.config uismoke/
+        cat > uismoke/UISmokePlugin.csproj <<EOF
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup>
+            <TargetFramework>net10.0</TargetFramework>
+            <ImageSheetIncludeReferences>true</ImageSheetIncludeReferences>
+          </PropertyGroup>
+          <ItemGroup>
+            <PackageReference Include="AudioPlugSharpBridge" Version="$APS_VERSION" />
+            <PackageReference Include="AudioPlugSharpUILayout" Version="$APS_VERSION" />
+            <PackageReference Include="UILayout.ImageSheetProcessor" Version="$UILAYOUT_VERSION" PrivateAssets="all" />
+            <ImageSource Include="Images\*.svg" NamePrefix="UILayoutExample." ForceWhite="true" />
+          </ItemGroup>
+        </Project>
+        EOF
+        cd uismoke
+        dotnet build -c Release
+
+        sets=$(cut -f2 obj/Release/net10.0/ImageSheets/references.txt | sort -u | tr '\n' ' ')
+        for s in UILayout.MonoGame AudioPlugSharpUILayout; do
+          [[ " $sets" == *" $s "* ]] || { echo "the sheets lack $s's images (have: $sets)"; exit 1; }
+        done
+        grep -q "UILayoutExample.Wave" obj/Release/net10.0/ImageSheets/ImageManifest.xml || { echo "the sheets lack the plugin's own image"; exit 1; }
+        for d in AudioPlugSharp UILayout UILayout.MonoGame; do
+          [ -d "bin/Release/net10.0/clap/UISmokePlugin/licenses/$d" ] || { echo "the CLAP bundle lacks licenses/$d"; exit 1; }
+        done
+        echo "images and licenses ok"
+
+        ../testhosts/ClapTestHost.exe bin/Release/net10.0/clap/UISmokePlugin/UISmokePlugin.clap
+        ../testhosts/Vst3TestHost.exe bin/Release/net10.0/vst3/UISmokePlugin.vst3
 
     - name: Upload the packages
       uses: actions/upload-artifact@v4

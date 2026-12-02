@@ -21,9 +21,21 @@
     <!-- Every method compiled once, fully optimized: tiering recompiles methods seconds after they first run, which
          can cause dropouts at small buffer sizes (see AudioIOSharp's README). -->
     <TieredCompilation>false</TieredCompilation>
+    <Description>Run an AudioPlugSharp plugin as an application (StandaloneHost.ForPlugin): audio and MIDI devices, settings, the plugin's editor in a window.</Description>
   </PropertyGroup>
 
+  <Import Project="..\Package.props" />
   <Import Project="..\UILayout.props" />
+
+  <!--
+    The package: the standalone as a library for applications (lib/), and build/AudioPlugSharpStandalone.targets,
+    which imports AppPublish.targets into them (their publish layout; AudioPlugSharpAppPublish=false to leave it out).
+    In this repository applications import AppPublish.targets themselves.
+  -->
+  <ItemGroup>
+    <None Update="build\AppPublish.targets" Pack="true" PackagePath="build/AppPublish.targets" />
+    <None Update="build\AudioPlugSharpStandalone.targets" Pack="true" PackagePath="build/AudioPlugSharpStandalone.targets" />
+  </ItemGroup>
 
   <!-- Windows: with the Windows Desktop framework, as the DAW bridge, so WPF plugins run too. -->
   <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
