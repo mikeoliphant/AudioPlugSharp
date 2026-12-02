@@ -681,8 +681,29 @@ namespace AudioPlugSharp
             MinValue = double.NegativeInfinity;
             MaxValue = 0;
             DefaultValue = 0;
-            RangePower = 3.0;
+            RangePower = 2.0; // 0 dB at the middle for a range of -inf to +12 dB
             ValueFormat = "{0:0.0}dB";
+        }
+
+        /// <summary>
+        /// The RangePower that puts 0 dB at the middle of a range of -inf to <paramref name="maxDB"/>.
+        /// </summary>
+        public static double RangePowerFromMaxDB(double maxDB)
+        {
+            return RangePowerFromMaxDB(maxDB, 0);
+        }
+
+        /// <summary>
+        /// The RangePower that puts <paramref name="centerDB"/> at the middle of a range of -inf to
+        /// <paramref name="maxDB"/>. The closer the two are, the lower the power: less than about 6 dB apart, it is below
+        /// 1, and the range gets coarse at the bottom.
+        /// </summary>
+        public static double RangePowerFromMaxDB(double maxDB, double centerDB)
+        {
+            if (!(centerDB < maxDB))
+                throw new ArgumentException("The center must be below the maximum", nameof(centerDB));
+
+            return (maxDB - centerDB) / 20 * Math.Log2(10);
         }
 
         protected override void AppendValue(double value, StringBuilder text)

@@ -14,7 +14,7 @@ namespace AudioPlugSharpUILayout;
 public class ParameterValueText : UIElement
 {
     // Normalized values sampled for the widest text, evenly across the range. Below the first step above 0 (about
-    // -168 dB for a DecibelParameter's -inf to +12 dB) a value can have more digits than sampled, and its text is wider
+    // -108 dB for a DecibelParameter's -inf to +12 dB) a value can have more digits than sampled, and its text is wider
     // than the element; only host automation gets there.
     const int Samples = 1000;
 

@@ -53,7 +53,7 @@ Parameters appear in the order you add them, up to six in a row. Set **Generated
 The kind of parameter decides how editors and DAWs show it:
 
 - **AudioPluginParameter**: a value from **MinValue** to **MaxValue**, shown with **ValueFormat**. Set **StepCount** for values in steps (7 steps from 1 to 8 gives the whole numbers 1 to 8).
-- **DecibelParameter**: a gain in dB, down to -inf dB.
+- **DecibelParameter**: a gain in dB, down to -inf dB. **RangePower** shapes its range: set it with **RangePowerFromMaxDB** to put 0 dB (or another value) at the middle.
 - **BoolParameter**: on or off. Read **IsOn** in your processing. For a mute or bypass, set **RampTime** (in seconds) so it fades instead of clicking, and read the value per sample (0 to 1) as for other parameters. For your plugin's bypass, also set **IsBypass**, so DAWs can merge it with their own bypass button. Your processing still does the bypassing.
 - **ChoiceParameter**: one of a list of **Choices**, by name. Read **ChoiceIndex** in your processing.
 - **EnumParameter&lt;T&gt;**: the choices are the members of an enum, named after them (or after their **[Description]**). Read **Value** in your processing. Add new members at the end: projects save the choice's position.

@@ -694,12 +694,12 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
                 proc.run(inst->processor, 10);
                 const double p2 = audio.peak();
                 std::printf("    peak at 0.5: %.3f, at 1.0: %.3f\n", p1, p2);
-                check(std::fabs(p1 - 0.249) < 0.01, "parameter change reaches the DSP (0.5 -> -6.1 dB)");
+                check(std::fabs(p1 - 0.5) < 0.01, "parameter change reaches the DSP (0.5 -> 0.0 dB)");
                 check(p2 > 1.9, "parameter change reaches the DSP (1.0 -> +12 dB)");
                 // A change in the middle of the block, then a later block: the value holds.
                 proc.params.add(params[0].id, 128, 0.5);
                 proc.run(inst->processor, 3);
-                check(std::fabs(audio.peak() - 0.249) < 0.01, "a mid-block change point holds afterwards");
+                check(std::fabs(audio.peak() - 0.5) < 0.01, "a mid-block change point holds afterwards");
             } else if (hasInput) {
                 // Another effect (ParameterEditorExample): it passes sound
                 check(proc.run(inst->processor, 10), "process");

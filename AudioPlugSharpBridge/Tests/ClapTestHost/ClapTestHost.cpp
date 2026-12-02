@@ -466,7 +466,7 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
     const float p1 = audio.peak();
     std::printf("    peak after inactive flush to 0.5: %.3f\n", p1);
     if (hasInput && gainFirst) {
-        check(std::fabs(p1 - 0.249f) < 0.01f, "inactive flush value reached the DSP (0.5 -> -6.1 dB)");
+        check(std::fabs(p1 - 0.5f) < 0.01f, "inactive flush value reached the DSP (0.5 -> 0.0 dB)");
         in.add(paramEvent(0, infos[0].id, 1.0));
         run(10);
         const float p2 = audio.peak();

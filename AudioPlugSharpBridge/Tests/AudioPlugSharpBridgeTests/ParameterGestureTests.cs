@@ -66,6 +66,25 @@ public class ParameterGestureTests
         Assert.Equal(new[] { "latency" }, host.Calls);
     }
 
+    [Theory]
+    [InlineData(12, 0)]
+    [InlineData(6, 0)]
+    [InlineData(24, 0)]
+    [InlineData(12, -6)]
+    public void RangePowerFromMaxDB_centers_the_value(double maxDB, double centerDB)
+    {
+        var p = new DecibelParameter { MaxValue = maxDB, RangePower = DecibelParameter.RangePowerFromMaxDB(maxDB, centerDB) };
+
+        Assert.Equal(centerDB, p.GetValueDenormalized(0.5), 9);
+    }
+
+    [Fact]
+    public void RangePowerFromMaxDB_needs_the_center_below_the_maximum()
+    {
+        Assert.Equal(DecibelParameter.RangePowerFromMaxDB(12, 0), DecibelParameter.RangePowerFromMaxDB(12));
+        Assert.Throws<ArgumentException>(() => DecibelParameter.RangePowerFromMaxDB(0));
+    }
+
     [Fact]
     public void Adding_a_parameter_is_not_an_edit()
     {
