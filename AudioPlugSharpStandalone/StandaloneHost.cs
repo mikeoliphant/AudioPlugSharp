@@ -503,8 +503,9 @@ public class StandaloneHost
     }
 
     // Plugins loaded while it runs: those given, or else the last session. Sessions are in the save folder, if it's given.
-    // They load at the first idle, once the loop runs: their editors' windows (and GL contexts) aren't made before the
-    // host's window has been through the loop (on Linux, restoring a session at startup froze the whole system).
+    // They load at an idle, once the loop runs and the device's startup is done: their editors' windows (and GL contexts)
+    // aren't made before the host's window has been through the loop, nor while the device's startup starts the plugins
+    // on its own thread (on Linux, restoring a session at startup froze the whole system).
     void OpenStartupPlugins()
     {
         if (rack == null) return;
@@ -790,7 +791,8 @@ public class StandaloneHost
     {
         FinishStartup(wait: false);
 
-        if (startupPluginsPending) LoadStartupPlugins();
+        // Once the device's startup is done (FinishStartup clears it): the plugins start on this thread, as when loaded by hand
+        if (startupPluginsPending && (startup == null)) LoadStartupPlugins();
 
         if (editorOpen)
         {
