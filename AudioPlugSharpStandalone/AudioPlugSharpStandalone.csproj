@@ -12,7 +12,8 @@
     context of its own (PluginLoader).
   -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <!-- WinExe: no console window on Windows. The program attaches to the console of a terminal it was started from, or opens one when asked (Program.Main). -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -19,15 +19,16 @@ public static class PluginLoader
 
     /// <summary>
     /// Creates the plugin in <paramref name="pluginPath"/>: its public IAudioPlugin implementation with a
-    /// parameterless constructor. Its context is collectible, as the bridge's are: <see cref="Unload"/> lets its
-    /// assemblies go (and their files) once it's no longer used.
+    /// parameterless constructor, in a context of its own.
     /// </summary>
     public static IAudioPlugin Load(string pluginPath)
     {
         string fullPath = Path.GetFullPath(pluginPath);
         if (!File.Exists(fullPath)) throw new FileNotFoundException("Plugin not found", fullPath);
 
-        var context = new PluginLoadContext(fullPath, collectible: true);
+        // Not collectible for now: ChartPlayer's window goes black when a song is picked in a collectible context (cause
+        // not known yet), and removed plugins weren't released anyway. Unload does nothing until this is true again.
+        var context = new PluginLoadContext(fullPath, collectible: false);
         Assembly assembly = context.LoadFromAssemblyPath(fullPath);
         Type type = assembly.GetExportedTypes().FirstOrDefault(t =>
                         typeof(IAudioPlugin).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface &&
