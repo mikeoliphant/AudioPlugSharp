@@ -93,15 +93,17 @@ public class LevelMeter : NinePatchWrapper
         float db = (level > 0) ? (20 * MathF.Log10(level)) : FloorDb;
         float fraction = Math.Clamp((db - FloorDb) / -FloorDb, 0, 1);
 
-        // Smaller than the bar image, the nine-patch can't draw: no bar.
+        // A whole number of units long: the nine-patch draws from its top truncated to a whole unit, and its middle
+        // truncated too, so a fractional length moves the bottom of a vertical bar (its fixed end) by a unit as the
+        // level changes. Smaller than the bar image, the nine-patch can't draw: no bar.
         if (vertical)
         {
-            bar.DesiredHeight = ContentBounds.Height * fraction;
+            bar.DesiredHeight = MathF.Floor(ContentBounds.Height * fraction);
             bar.Visible = bar.DesiredHeight >= bar.Image.LogicalHeight;
         }
         else
         {
-            bar.DesiredWidth = ContentBounds.Width * fraction;
+            bar.DesiredWidth = MathF.Floor(ContentBounds.Width * fraction);
             bar.Visible = bar.DesiredWidth >= bar.Image.LogicalWidth;
         }
 
