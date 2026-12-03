@@ -503,6 +503,8 @@ public class StandaloneHost
     }
 
     // Plugins loaded while it runs: those given, or else the last session. Sessions are in the save folder, if it's given.
+    // They load at the first idle, once the loop runs: their editors' windows (and GL contexts) aren't made before the
+    // host's window has been through the loop (on Linux, restoring a session at startup froze the whole system).
     void OpenStartupPlugins()
     {
         if (rack == null) return;
@@ -511,10 +513,19 @@ public class StandaloneHost
 
         rack.SessionChanged = () => window!.SetTitle(rack.SessionName != null ? $"{rack.SessionName} - {name}" : name);
 
-        foreach (string path in startupPlugins)
-            rack.Load(path);
+        startupPluginsPending = true;
+    }
 
-        if (startupPlugins.Count == 0) rack.OpenLastSession();
+    bool startupPluginsPending;
+
+    void LoadStartupPlugins()
+    {
+        startupPluginsPending = false;
+
+        foreach (string path in startupPlugins)
+            rack!.Load(path);
+
+        if (startupPlugins.Count == 0) rack!.OpenLastSession();
     }
 
     int Pixels(uint units) => Math.Max(1, (int)Math.Round(units * scale));
@@ -778,6 +789,8 @@ public class StandaloneHost
     void Idle(double secondsElapsed)
     {
         FinishStartup(wait: false);
+
+        if (startupPluginsPending) LoadStartupPlugins();
 
         if (editorOpen)
         {
