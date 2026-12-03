@@ -408,6 +408,10 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
             char text[64] = {};
             params->value_to_text(plugin, mode.id, 1, text, sizeof(text));
             check(std::strcmp(text, "Crunch") == 0, "its values have the choices' names");
+            double parsed = -1;
+            check(params->text_to_value(plugin, mode.id, "lead", &parsed) && parsed == 2,
+                  "text_to_value reads a choice's name (any case)");
+            check(!params->text_to_value(plugin, mode.id, "nonsense", &parsed), "text_to_value refuses other text");
             InEvents in;
             OutEvents out;
             in.add(paramEvent(0, mode.id, 2));

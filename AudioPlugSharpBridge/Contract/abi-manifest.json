@@ -333,6 +333,12 @@
         "signature": "aps_result(void* self, uint32_t* out_value)",
         "thread": "main",
         "optional": true
+      },
+      {
+        "name": "parse_param",
+        "signature": "aps_result(void* self, uint32_t index, const char* text, double* normalized, uint8_t* out_value)",
+        "thread": "main",
+        "optional": true
       }
     ]
   }

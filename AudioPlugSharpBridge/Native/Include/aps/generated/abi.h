@@ -262,6 +262,9 @@ typedef struct aps_plugin_api {
 
     /* [main] [optional] The plugin's latency in samples. Known once SetupProcessing has been called. */
     aps_result (APS_CALL *get_latency)(void* self, uint32_t* out_value);
+
+    /* [main] [optional] The normalized value of a parameter's text as a user typed it in the host (the reverse of FormatParam). Returns false for text that isn't one of its values. */
+    aps_result (APS_CALL *parse_param)(void* self, uint32_t index, const char* text, double* normalized, uint8_t* out_value);
 } aps_plugin_api;
 
 /* Services of the native adapter. Implemented natively, called from C#. */
@@ -370,7 +373,7 @@ APS_ABI_ASSERT(offsetof(aps_process_data, num_output_events) == 56, "aps_process
 APS_ABI_ASSERT(offsetof(aps_process_data, transport_flags) == 60, "aps_process_data.transport_flags offset");
 APS_ABI_ASSERT(offsetof(aps_process_data, project_sample) == 64, "aps_process_data.project_sample offset");
 APS_ABI_ASSERT(offsetof(aps_process_data, tempo) == 72, "aps_process_data.tempo offset");
-APS_ABI_ASSERT(sizeof(aps_plugin_api) == 208, "aps_plugin_api size");
+APS_ABI_ASSERT(sizeof(aps_plugin_api) == 216, "aps_plugin_api size");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, struct_size) == 0, "aps_plugin_api.struct_size offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, abi_version) == 4, "aps_plugin_api.abi_version offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, self) == 8, "aps_plugin_api.self offset");
@@ -398,6 +401,7 @@ APS_ABI_ASSERT(offsetof(aps_plugin_api, get_midi_controller_param) == 176, "aps_
 APS_ABI_ASSERT(offsetof(aps_plugin_api, set_editor_scale) == 184, "aps_plugin_api.set_editor_scale offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, get_editor_scale) == 192, "aps_plugin_api.get_editor_scale offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, get_latency) == 200, "aps_plugin_api.get_latency offset");
+APS_ABI_ASSERT(offsetof(aps_plugin_api, parse_param) == 208, "aps_plugin_api.parse_param offset");
 APS_ABI_ASSERT(sizeof(aps_host_api) == 80, "aps_host_api size");
 APS_ABI_ASSERT(offsetof(aps_host_api, struct_size) == 0, "aps_host_api.struct_size offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, abi_version) == 4, "aps_host_api.abi_version offset");

@@ -684,7 +684,18 @@ private:
             return true;
         }
     }
-    static bool paramsTextToValue(const clap_plugin_t*, clap_id, const char*, double*) { return false; }
+    static bool paramsTextToValue(const clap_plugin_t* p, clap_id id, const char* text, double* value) {
+        {
+            auto* s = self(p);
+            auto it = s->idToIndex_.find(id);
+            if (it == s->idToIndex_.end() || !text || !value) return false;
+            double normalized = 0;
+            auto r = s->api_->parseParam(it->second, text, normalized);
+            if (!r || !r.value) return false;
+            *value = s->toClapValue(it->second, std::clamp(normalized, 0.0, 1.0));
+            return true;
+        }
+    }
     static void paramsFlush(const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t* out) {
         self(p)->flush(in, out);
     }

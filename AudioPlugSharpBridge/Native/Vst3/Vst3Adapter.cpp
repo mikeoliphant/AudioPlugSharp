@@ -147,6 +147,39 @@ void toUtf16(const std::string& s, char16* dst, size_t capacity) {
     dst[n] = 0;
 }
 
+// NUL-terminated UTF-16 -> UTF-8 (an unpaired surrogate is dropped).
+std::string toUtf8(const char16* s) {
+    std::string out;
+    if (!s) return out;
+    for (size_t i = 0; s[i] != 0; ++i) {
+        uint32_t cp = static_cast<uint16_t>(s[i]);
+        if (cp >= 0xD800 && cp < 0xDC00) {
+            const uint32_t low = static_cast<uint16_t>(s[i + 1]);
+            if (low < 0xDC00 || low >= 0xE000) continue;
+            cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+            ++i;
+        } else if (cp >= 0xDC00 && cp < 0xE000) {
+            continue;
+        }
+        if (cp < 0x80) {
+            out += char(cp);
+        } else if (cp < 0x800) {
+            out += char(0xC0 | (cp >> 6));
+            out += char(0x80 | (cp & 0x3F));
+        } else if (cp < 0x10000) {
+            out += char(0xE0 | (cp >> 12));
+            out += char(0x80 | ((cp >> 6) & 0x3F));
+            out += char(0x80 | (cp & 0x3F));
+        } else {
+            out += char(0xF0 | (cp >> 18));
+            out += char(0x80 | ((cp >> 12) & 0x3F));
+            out += char(0x80 | ((cp >> 6) & 0x3F));
+            out += char(0x80 | (cp & 0x3F));
+        }
+    }
+    return out;
+}
+
 void copyAscii(const std::string& s, char8* dst, size_t capacity) {
     const size_t n = std::min(s.size(), capacity - 1);
     std::memcpy(dst, s.data(), n);
@@ -705,7 +738,15 @@ public:
         return kResultOk;
     }
 
-    tresult PLUGIN_API getParamValueByString(ParamID, TChar*, ParamValue&) override { return kResultFalse; }
+    tresult PLUGIN_API getParamValueByString(ParamID id, TChar* string, ParamValue& valueNormalized) override {
+        const int32 index = indexOf(id);
+        if (index < 0 || !string) return kResultFalse;
+        double normalized = 0;
+        auto r = api_->parseParam(uint32_t(index), toUtf8(string), normalized);
+        if (!r || !r.value) return kResultFalse;
+        valueNormalized = std::clamp(normalized, 0.0, 1.0);
+        return kResultOk;
+    }
     // Plain values: the step for a stepped parameter (as VST3 defines discrete values), else the normalized value.
     ParamValue PLUGIN_API normalizedParamToPlain(ParamID id, ParamValue value) override {
         const uint32_t steps = stepCount(id);

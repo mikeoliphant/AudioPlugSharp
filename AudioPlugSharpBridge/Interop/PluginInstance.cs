@@ -113,6 +113,19 @@ internal sealed unsafe class PluginInstance : IPluginContract, IAbiErrorHandler,
         return new ParamText { Text = p.FormatValue(p.GetValueDenormalized(Math.Clamp(normalized, 0, 1))) };
     }
 
+    public bool ParseParam(uint index, string text, out double normalized)
+    {
+        var p = Parameter(index);
+
+        normalized = 0;
+
+        if (!p.TryParseValue(text, out double value)) return false;
+
+        normalized = Math.Clamp(p.GetValueNormalized(value), 0, 1);
+
+        return true;
+    }
+
     public int GetMidiControllerParam(uint controller) =>
         _processor.HasMidiInput && (_processor.GetParameterByMidiController(controller) is { } p) ? p.ParameterIndex : -1;
 

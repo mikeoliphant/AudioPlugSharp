@@ -629,6 +629,12 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
             String128 text{};
             inst->controller->getParamStringByValue(mode.id, 0.5, text);
             check(narrow(text) == "Crunch", "its values have the choices' names");
+            String128 typed{};
+            const char* lead = "lead";
+            for (size_t c = 0; lead[c] != 0; ++c) typed[c] = char16(lead[c]);
+            ParamValue parsed = -1;
+            check(inst->controller->getParamValueByString(mode.id, typed, parsed) == kResultOk && parsed == 1.0,
+                  "getParamValueByString reads a choice's name (any case)");
             check(inst->controller->normalizedParamToPlain(mode.id, 1.0) == 2 &&
                   inst->controller->plainParamToNormalized(mode.id, 1) == 0.5, "its plain values are the steps");
         }

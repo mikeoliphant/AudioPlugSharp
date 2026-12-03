@@ -183,6 +183,114 @@ namespace AudioPlugSharp
             text.AppendFormat(null, compositeValueFormat, value);
         }
 
+        /// <summary>
+        /// Reads a (plain, not normalized) value from text a user typed, such as in a DAW's own parameter controls: the
+        /// reverse of <see cref="FormatValue(double)"/>. It takes a value's name (for a stepped parameter with
+        /// <see cref="ValueNames"/>, in any case) or a number, with or without <see cref="ValueFormat"/>'s text around it
+        /// ("-3", "-3dB" and "-3 dB" for "{0:0.0}dB"; a "%" format's number as shown, so "50%" is 0.5). The value is
+        /// snapped to a step and kept in the range. Returns false for text that isn't a value. Override it along with
+        /// FormatValue for text of your own.
+        /// </summary>
+        public virtual bool TryParseValue(string text, out double value)
+        {
+            value = 0;
+
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            text = text.Trim();
+
+            if ((ValueNames != null) && IsStepped)
+            {
+                for (int step = 0; (step < ValueNames.Length) && (step <= StepCount); step++)
+                {
+                    if (string.Equals(ValueNames[step], text, StringComparison.CurrentCultureIgnoreCase))
+                    {
+                        value = MinValue + ((MaxValue - MinValue) * step / StepCount);
+
+                        return true;
+                    }
+                }
+            }
+
+            if (!valueFormatParsed)
+                ParseValueFormat();
+
+            bool percent = false;
+
+            if (simpleValueFormat)
+            {
+                text = TrimAffix(text, valueFormatPrefix, start: true);
+                text = TrimAffix(text, valueFormatSuffix, start: false);
+
+                percent = IsPercentFormat(valueFormatNumber);
+
+                if (percent)
+                    text = TrimAffix(text, "%", start: false);
+            }
+
+            if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out value) &&
+                !double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value))
+                return false;
+
+            if (double.IsNaN(value))
+                return false;
+
+            if (percent)
+                value /= 100;
+
+            value = ClampToRange(value);
+
+            return true;
+        }
+
+        // A number format that shows the value times 100: "P", "P1", ... or one with a "%" ("0%")
+        static bool IsPercentFormat(string format)
+        {
+            if (string.IsNullOrEmpty(format))
+                return false;
+
+            if (((format[0] == 'P') || (format[0] == 'p')) && ((format.Length == 1) || char.IsDigit(format[1])))
+                return true;
+
+            return format.Contains('%');
+        }
+
+        // A value kept in the range, and snapped to a step for a stepped parameter.
+        double ClampToRange(double value)
+        {
+            double min = Math.Min(MinValue, MaxValue);
+            double max = Math.Max(MinValue, MaxValue);
+
+            value = Math.Clamp(value, min, max);
+
+            if (IsStepped && (MaxValue != MinValue))
+            {
+                double step = Math.Round((value - MinValue) / (MaxValue - MinValue) * StepCount);
+
+                value = MinValue + ((MaxValue - MinValue) * step / StepCount);
+            }
+
+            return value;
+        }
+
+        // The text without the affix at its start or end (any case), and the spaces next to it.
+        static string TrimAffix(string text, string affix, bool start)
+        {
+            affix = affix?.Trim();
+
+            if (string.IsNullOrEmpty(affix))
+                return text;
+
+            if (start && text.StartsWith(affix, StringComparison.CurrentCultureIgnoreCase))
+                return text.Substring(affix.Length).TrimStart();
+
+            if (!start && text.EndsWith(affix, StringComparison.CurrentCultureIgnoreCase))
+                return text.Substring(0, text.Length - affix.Length).TrimEnd();
+
+            return text;
+        }
+
         void ParseValueFormat()
         {
             valueFormatParsed = true;
@@ -720,6 +828,24 @@ namespace AudioPlugSharp
                 return "-inf dB";
 
             return base.FormatValue(value);
+        }
+
+        /// <summary>As for any parameter, and "-inf" (with or without "dB", or "-∞") for silence: the lowest value.</summary>
+        public override bool TryParseValue(string text, out double value)
+        {
+            string number = text?.Trim();
+
+            if ((number != null) && number.EndsWith("dB", StringComparison.OrdinalIgnoreCase))
+                number = number.Substring(0, number.Length - 2).TrimEnd();
+
+            if (string.Equals(number, "-inf", StringComparison.OrdinalIgnoreCase) || (number == "-∞"))
+            {
+                value = Math.Min(MinValue, MaxValue);
+
+                return true;
+            }
+
+            return base.TryParseValue(text, out value);
         }
 
         public static double LinearToLog(double linear)

@@ -220,6 +220,7 @@ internal unsafe struct PluginApiVTable
     public delegate* unmanaged<void*, double, int> SetEditorScale;
     public delegate* unmanaged<void*, double, double*, int> GetEditorScale;
     public delegate* unmanaged<void*, uint*, int> GetLatency;
+    public delegate* unmanaged<void*, uint, byte*, double*, byte*, int> ParseParam;
 }
 
 /// <summary>Mirror of aps_host_api.</summary>
@@ -342,7 +343,7 @@ internal static unsafe class AbiLayout
             if ((byte*)&v.ProjectSample - (byte*)&v != 64) return "aps_process_data.ProjectSample: offset mismatch (expected 64)";
             if ((byte*)&v.Tempo - (byte*)&v != 72) return "aps_process_data.Tempo: offset mismatch (expected 72)";
         }
-        if (sizeof(PluginApiVTable) != 208) return $"aps_plugin_api: size {sizeof(PluginApiVTable)}, expected 208";
+        if (sizeof(PluginApiVTable) != 216) return $"aps_plugin_api: size {sizeof(PluginApiVTable)}, expected 216";
         {
             PluginApiVTable v = default;
             if ((byte*)&v.StructSize - (byte*)&v != 0) return "aps_plugin_api.StructSize: offset mismatch (expected 0)";
@@ -372,6 +373,7 @@ internal static unsafe class AbiLayout
             if ((byte*)&v.SetEditorScale - (byte*)&v != 184) return "aps_plugin_api.SetEditorScale: offset mismatch (expected 184)";
             if ((byte*)&v.GetEditorScale - (byte*)&v != 192) return "aps_plugin_api.GetEditorScale: offset mismatch (expected 192)";
             if ((byte*)&v.GetLatency - (byte*)&v != 200) return "aps_plugin_api.GetLatency: offset mismatch (expected 200)";
+            if ((byte*)&v.ParseParam - (byte*)&v != 208) return "aps_plugin_api.ParseParam: offset mismatch (expected 208)";
         }
         if (sizeof(HostApiVTable) != 80) return $"aps_host_api: size {sizeof(HostApiVTable)}, expected 80";
         {

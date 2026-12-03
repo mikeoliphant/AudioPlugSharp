@@ -302,6 +302,7 @@ public:
     bool supportsSetEditorScale() const noexcept { return api_.set_editor_scale != nullptr; }
     bool supportsGetEditorScale() const noexcept { return api_.get_editor_scale != nullptr; }
     bool supportsGetLatency() const noexcept { return api_.get_latency != nullptr; }
+    bool supportsParseParam() const noexcept { return api_.parse_param != nullptr; }
 
     // [main] Static description of the plugin.
     Result<PluginInfo> getInfo() const
@@ -507,6 +508,17 @@ public:
         Result<uint32_t> r;
         r.code = api_.get_latency(api_.self, &out);
         if (r.code == APS_OK) r.value = out;
+        return r;
+    }
+
+    // [main] The normalized value of a parameter's text as a user typed it in the host (the reverse of FormatParam). Returns false for text that isn't one of its values.
+    Result<bool> parseParam(uint32_t index, const std::string& text, double& normalized) const
+    {
+        if (api_.parse_param == nullptr) return Result<bool>{APS_NOT_SUPPORTED};
+        uint8_t out = 0;
+        Result<bool> r;
+        r.code = api_.parse_param(api_.self, index, text.c_str(), &normalized, &out);
+        if (r.code == APS_OK) r.value = out != 0;
         return r;
     }
 

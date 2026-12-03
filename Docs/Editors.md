@@ -60,6 +60,8 @@ The kind of parameter decides how editors and DAWs show it:
 
 DAWs show stepped parameters as steps and choices by name, in their own controls and automation.
 
+Users can also type a value into a DAW's own controls. **TryParseValue** reads it: a value's name, or a number with or without **ValueFormat**'s text around it ("-3", "-3dB" or "-3 dB"), and "-inf" for a **DecibelParameter**. If you override **FormatValue** for text of your own, override **TryParseValue** to read it back.
+
 ## Parameter Controls
 
 **ParameterControl** shows one parameter in your own editor: its name above a control, with the value popping up while the user changes it. It reports the user's changes to the DAW as gestures, so automation modes such as touch and latch work.

@@ -42,6 +42,7 @@ internal static unsafe partial class PluginApiThunks
         api->SetEditorScale = &SetEditorScale;
         api->GetEditorScale = &GetEditorScale;
         api->GetLatency = &GetLatency;
+        api->ParseParam = &ParseParam;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -416,5 +417,21 @@ internal static unsafe partial class PluginApiThunks
         catch (ArgumentException) { return AbiResult.InvalidArgument; }
         catch (NotSupportedException) { return AbiResult.NotSupported; }
         catch (Exception e) { return Fail(self, "GetLatency", e); }
+    }
+
+    /// <summary>[main] The normalized value of a parameter&apos;s text as a user typed it in the host (the reverse of FormatParam). Returns false for text that isn&apos;t one of its values.</summary>
+    [UnmanagedCallersOnly]
+    internal static int ParseParam(void* self, uint index, byte* text, double* normalized, byte* outValue)
+    {
+        try
+        {
+            if (normalized == null) return AbiResult.InvalidArgument;
+            if (outValue == null) return AbiResult.InvalidArgument;
+            *outValue = Get(self).ParseParam(index, AbiUtf8.FromNative(text), out *normalized) ? (byte)1 : (byte)0;
+            return AbiResult.Ok;
+        }
+        catch (ArgumentException) { return AbiResult.InvalidArgument; }
+        catch (NotSupportedException) { return AbiResult.NotSupported; }
+        catch (Exception e) { return Fail(self, "ParseParam", e); }
     }
 }

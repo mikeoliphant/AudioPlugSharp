@@ -352,6 +352,14 @@ internal interface IPluginContract
 
     /// <summary>The plugin's latency in samples. Known once SetupProcessing has been called.</summary>
     [MainThread, OptionalMember] uint GetLatency();
+
+    // ---- appended after 0.8.0-preview.3 (optional) ----
+
+    /// <summary>
+    /// The normalized value of a parameter's text as a user typed it in the host (the reverse of FormatParam).
+    /// Returns false for text that isn't one of its values.
+    /// </summary>
+    [MainThread, OptionalMember] bool ParseParam(uint index, string text, out double normalized);
 }
 
 /// <summary>Services of the native adapter. Implemented natively, called from C#.</summary>
