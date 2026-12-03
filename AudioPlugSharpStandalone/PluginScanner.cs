@@ -8,17 +8,18 @@ internal record AvailablePlugin(string Name, string Path);
 /// <summary>
 /// Finds the AudioPlugSharp plugins installed in the CLAP and VST3 folders, from their files alone (no plugin is loaded):
 /// the assembly with the .clap's or .vst3's name, beside the bridge. Plugins made with AudioPlugSharp before 0.8 have no
-/// bridge, and WPF editors aren't supported here: neither is listed. A plugin installed in both formats is listed once.
+/// bridge, and WPF editors aren't supported here: neither is listed. A plugin found more than once (both formats, or
+/// several folders) is listed once, as its most recently built copy.
 /// </summary>
 internal static class PluginScanner
 {
     const string BridgeFile = "AudioPlugSharpBridge.dll";
     const string WpfFile = "AudioPlugSharpWPF.dll";
 
-    /// <summary>Finds the plugins in the default folders and in <paramref name="moreFolders"/> (searched first).</summary>
+    /// <summary>Finds the plugins in the default folders and in <paramref name="moreFolders"/>.</summary>
     public static List<AvailablePlugin> Scan(IEnumerable<string> moreFolders)
     {
-        var found = new Dictionary<string, AvailablePlugin>(StringComparer.OrdinalIgnoreCase);
+        var found = new Dictionary<string, (AvailablePlugin Plugin, DateTime Built)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string folder in moreFolders.Concat(DefaultFolders()))
         {
@@ -33,12 +34,16 @@ internal static class PluginScanner
                 if (path == null) continue;
 
                 string name = Path.GetFileNameWithoutExtension(path);
+                DateTime built = File.GetLastWriteTimeUtc(path);
 
-                found.TryAdd(name, new AvailablePlugin(name, path));
+                // The newest copy: an older one may be built against an AudioPlugSharp this host can't load
+                if (found.TryGetValue(name, out var other) && (other.Built >= built)) continue;
+
+                found[name] = (new AvailablePlugin(name, path), built);
             }
         }
 
-        return found.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        return found.Values.Select(f => f.Plugin).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     // The plugin's assembly in a folder that has the bridge, or null.
