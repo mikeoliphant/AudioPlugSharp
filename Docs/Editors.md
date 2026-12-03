@@ -103,7 +103,7 @@ For heavy or fast-moving editors (animation, scrolling displays), set **UseEdito
 
 ## Keyboard
 
-DAWs use many keys as their own shortcuts (for example the space bar to start and stop playback). By default, your editor takes only the keys its input mappings use, and leaves the others to the DAW.
+DAWs use many keys as their own shortcuts (for example the space bar to start and stop playback). By default, your editor takes only the keys its input mappings use, and leaves the others to the DAW. While a text box is being edited, the editor takes every key, so typing a space types a space.
 
 - Set **EditorClaimsAllKeys = true** for editors that should get every key while they have focus, such as an editor used like an application of its own.
 - Override **EditorWantsKey** to decide key by key.

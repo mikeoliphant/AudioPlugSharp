@@ -73,8 +73,9 @@ namespace AudioPlugSharpUILayout
         /// <summary>
         /// Whether the editor uses a key, so that the host gives it to the editor instead of using it as a shortcut
         /// (hosts ask per key press; Reaper and others then keep the key from their own shortcuts). The editor sees
-        /// key events either way. Default: every key with EditorClaimsAllKeys, otherwise the keys a key mapping of
-        /// the layout's InputManager reads. Called on the UI thread; should not allocate.
+        /// key events either way. Default: every key with EditorClaimsAllKeys or while an element has keyboard focus
+        /// (a text box being edited: the space bar types a space), otherwise the keys a key mapping of the layout's
+        /// InputManager reads. Called on the UI thread; should not allocate.
         /// </summary>
         protected virtual bool EditorWantsKey(InputKey key, EditorModifiers modifiers)
         {
@@ -85,6 +86,10 @@ namespace AudioPlugSharpUILayout
 
             if (layout == null)
                 return false;
+
+            // In render-thread mode focus changes on the render thread: a reference read, at worst one key late
+            if (layout.FocusedElement != null)
+                return true;
 
             try
             {
