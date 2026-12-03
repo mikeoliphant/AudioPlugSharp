@@ -19,7 +19,7 @@ internal class PluginInstance : IStandaloneHost, IDisposable
     PortBinding? inputBinding, outputBinding;
     bool processing;
     Exception? processFailure;
-    long allocatedBytes;
+    long allocatedBytes, allocatingBlocks, firstAllocationFrame, framesSinceReset;
 
     public PluginInstance(IAudioPlugin plugin)
     {
@@ -38,6 +38,12 @@ internal class PluginInstance : IStandaloneHost, IDisposable
 
     /// <summary>What the plugin allocated on the audio thread since <see cref="ResetAllocatedBytes"/>.</summary>
     public long AllocatedBytes => allocatedBytes;
+
+    /// <summary>How many blocks allocated since <see cref="ResetAllocatedBytes"/>.</summary>
+    public long AllocatingBlocks => allocatingBlocks;
+
+    /// <summary>Where the first of them started, in frames processed since <see cref="ResetAllocatedBytes"/>.</summary>
+    public long FirstAllocationFrame => firstAllocationFrame;
 
     /// <summary>The first exception the plugin's processing threw, if any.</summary>
     public Exception? ProcessFailure => processFailure;
@@ -160,7 +166,7 @@ internal class PluginInstance : IStandaloneHost, IDisposable
 
     public void ResetAllocatedBytes()
     {
-        allocatedBytes = 0;
+        allocatedBytes = allocatingBlocks = firstAllocationFrame = framesSinceReset = 0;
     }
 
     // ---- audio thread -------------------------------------------------------------------------------------------
@@ -203,7 +209,16 @@ internal class PluginInstance : IStandaloneHost, IDisposable
             processor.PreProcess();
             processor.Process();
             processor.PostProcess();
-            allocatedBytes += GC.GetAllocatedBytesForCurrentThread() - allocated;
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+            if (allocated > 0)
+            {
+                if (allocatingBlocks == 0) firstAllocationFrame = framesSinceReset;
+
+                allocatingBlocks++;
+                allocatedBytes += allocated;
+            }
+
             outputBinding.Finish(buffers, frames);
         }
         catch (Exception e)
@@ -219,6 +234,7 @@ internal class PluginInstance : IStandaloneHost, IDisposable
                 parameters[i].ResetParameterChange(frames);
 
         CurrentProjectSample += frames;
+        framesSinceReset += frames;
 
         return true;
     }

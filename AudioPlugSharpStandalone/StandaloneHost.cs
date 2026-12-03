@@ -343,6 +343,12 @@ public class StandaloneHost
         Logger.Log($"Audio: GCs while processing: gen0 {collections[0]}, gen1 {collections[1]}, gen2 {collections[2]} " +
                    $"(total pause {pause:F1} ms); the plugin allocated {mixer.AllocatedBytes:N0} bytes on the audio thread");
 
+        foreach (PluginInstance plugin in mixer.Plugins.Where(p => p.AllocatedBytes > 0))
+        {
+            Logger.Log($"Audio: {plugin.Plugin.PluginName} allocated {plugin.AllocatedBytes:N0} bytes in {plugin.AllocatingBlocks} " +
+                       $"block(s), the first at {plugin.FirstAllocationFrame / mixer.SampleRate:F2} s");
+        }
+
         if (recordedDropouts > 0)
         {
             var lines = new List<string>();

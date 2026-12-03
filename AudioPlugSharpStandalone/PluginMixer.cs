@@ -52,6 +52,9 @@ internal unsafe class PluginMixer : IDisposable
     /// <summary>What the plugins allocated on the audio thread since <see cref="ResetAllocatedBytes"/>.</summary>
     public long AllocatedBytes => Volatile.Read(ref plugins).Sum(p => p.AllocatedBytes);
 
+    /// <summary>The plugins now in the mix.</summary>
+    public IReadOnlyList<PluginInstance> Plugins => Volatile.Read(ref plugins);
+
     public void ResetAllocatedBytes()
     {
         foreach (PluginInstance plugin in Volatile.Read(ref plugins))
