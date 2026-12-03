@@ -26,18 +26,25 @@ internal class RackEditor : AudioPluginUILayout
     readonly Func<string, bool> sessionExists;
     readonly Action<string> loadSession;
     readonly Action<string> saveSession;
+    readonly Action newSession;
+    readonly Func<(int Serial, string? Text)> getPrompt;
+    readonly Action<int, string?> answerPrompt;
 
     VerticalStack? rows;
     FittedTextBlock? message;
     TextButton? loadButton;
     TextButton? loadSessionButton;
     int shownVersion;
+    int shownPrompt;
 
     public RackEditor(Func<int> getVersion, Func<string> getMessage, Func<string[]> getPlugins, Func<int, bool> isLoaded,
         Func<string[]> findAvailable, Action<int> load, Action<int> open, Action<int> toggleFullscreen, Action<int> remove,
         Func<string?> getSession, Func<string[]> findSessions, Func<string, bool> sessionExists, Action<string> loadSession,
-        Action<string> saveSession)
+        Action<string> saveSession, Action newSession, Func<(int Serial, string? Text)> getPrompt, Action<int, string?> answerPrompt)
     {
+        this.newSession = newSession;
+        this.getPrompt = getPrompt;
+        this.answerPrompt = answerPrompt;
         this.getVersion = getVersion;
         this.getMessage = getMessage;
         this.getPlugins = getPlugins;
@@ -74,6 +81,7 @@ internal class RackEditor : AudioPluginUILayout
 
         var top = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, ChildSpacing = Spacing };
 
+        top.Children.Add(new TextButton("New", newSession));
         top.Children.Add(loadSessionButton);
         top.Children.Add(new TextButton("Save", Save));
         top.Children.Add(new TextButton("Save as", SaveAs));
@@ -106,6 +114,38 @@ internal class RackEditor : AudioPluginUILayout
         ShowPlugins();
 
         Layout.Current.UpdateLayout();
+
+        (int serial, string? text) = getPrompt();
+
+        if ((text != null) && (serial != shownPrompt))
+        {
+            shownPrompt = serial;
+
+            AskToSave(text);
+        }
+    }
+
+    // Save / Don't save / Cancel, for the rack's question about unsaved changes.
+    void AskToSave(string text)
+    {
+        Layout.Current.ShowPopup(new InputDialog(new TextBlock(text),
+            new DialogInput { Text = "Save", Action = SaveAnswer, CloseOnInput = true, IsPrimary = true },
+            new DialogInput { Text = "Don't save", Action = () => answerPrompt(PluginRack.AnswerDontSave, null), CloseOnInput = true },
+            new DialogInput { Text = "Cancel", Action = () => answerPrompt(PluginRack.AnswerCancel, null), CloseOnInput = true, IsCancel = true }),
+            closeOnOutsideClick: false, dimBehind: true);
+    }
+
+    // A session without a name asks for one first (cancelling that leaves things as they are).
+    void SaveAnswer()
+    {
+        if (getSession() != null)
+        {
+            answerPrompt(PluginRack.AnswerSave, null);
+
+            return;
+        }
+
+        AskName(name => answerPrompt(PluginRack.AnswerSave, name));
     }
 
     void ShowPlugins()
@@ -163,14 +203,20 @@ internal class RackEditor : AudioPluginUILayout
 
     void SaveAs()
     {
+        AskName(saveSession);
+    }
+
+    // A session's name, then (if it's another session's) whether to replace that one.
+    void AskName(Action<string> save)
+    {
         Layout.Current.ShowTextInputPopup("Session name:", getSession() ?? "", text =>
         {
             string name = text.Trim();
 
             if (sessionExists(name) && !string.Equals(name, getSession(), StringComparison.OrdinalIgnoreCase))
-                Layout.Current.ShowConfirmationPopup($"Replace the session {name}?", () => saveSession(name), defaultToNo: true);
+                Layout.Current.ShowConfirmationPopup($"Replace the session {name}?", () => save(name), defaultToNo: true);
             else
-                saveSession(name);
+                save(name);
         });
     }
 

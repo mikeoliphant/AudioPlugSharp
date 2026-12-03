@@ -11,10 +11,15 @@ internal record WindowOffset(int X, int Y);
 /// The standalone host's audio settings, kept next to the plugin's state (<c>AudioSettings.json</c> in the save
 /// folder): the configuration in use, and the last one used with each driver, so choosing a driver again brings back
 /// its device, channels, rate and buffer size.
+///
+/// The global settings (<see cref="GlobalFileName"/>, in the user's AudioPlugSharp folder) are the same, shared by every
+/// standalone host: saved and loaded from the settings panel, and where a host without settings of its own starts.
 /// </summary>
 internal class AudioSettings
 {
-    const string FileName = "AudioSettings.json";
+    public const string FileName = "AudioSettings.json";
+    public const string GlobalFileName = "GlobalAudioSettings.json";
+
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     public AudioConfig Config { get; set; } = new();
@@ -39,9 +44,11 @@ internal class AudioSettings
         ByDriver[config.Driver] = config;
     }
 
-    public static AudioSettings Load(string folder)
+    public static bool Exists(string folder, string fileName = FileName) => File.Exists(Path.Combine(folder, fileName));
+
+    public static AudioSettings Load(string folder, string fileName = FileName)
     {
-        string path = Path.Combine(folder, FileName);
+        string path = Path.Combine(folder, fileName);
         if (!File.Exists(path))
             return new AudioSettings();
         try
@@ -50,21 +57,26 @@ internal class AudioSettings
         }
         catch (Exception e)
         {
-            Logger.Log("Could not read the audio settings, so starting from the defaults: " + e.Message);
+            Logger.Log($"Could not read the audio settings ({fileName}), so starting from the defaults: " + e.Message);
             return new AudioSettings();
         }
     }
 
-    public void Save(string folder)
+    /// <summary>Saves the settings. Returns false (and logs why) if they couldn't be.</summary>
+    public bool Save(string folder, string fileName = FileName)
     {
         try
         {
             Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, FileName), JsonSerializer.Serialize(this, Options));
+            File.WriteAllText(Path.Combine(folder, fileName), JsonSerializer.Serialize(this, Options));
+
+            return true;
         }
         catch (Exception e)
         {
-            Logger.Log("Could not save the audio settings: " + e.Message);
+            Logger.Log($"Could not save the audio settings ({fileName}): " + e.Message);
+
+            return false;
         }
     }
 }

@@ -19,14 +19,15 @@ public static class PluginLoader
 
     /// <summary>
     /// Creates the plugin in <paramref name="pluginPath"/>: its public IAudioPlugin implementation with a
-    /// parameterless constructor.
+    /// parameterless constructor. Its context is collectible, as the bridge's are: <see cref="Unload"/> lets its
+    /// assemblies go (and their files) once it's no longer used.
     /// </summary>
     public static IAudioPlugin Load(string pluginPath)
     {
         string fullPath = Path.GetFullPath(pluginPath);
         if (!File.Exists(fullPath)) throw new FileNotFoundException("Plugin not found", fullPath);
 
-        var context = new PluginLoadContext(fullPath);
+        var context = new PluginLoadContext(fullPath, collectible: true);
         Assembly assembly = context.LoadFromAssemblyPath(fullPath);
         Type type = assembly.GetExportedTypes().FirstOrDefault(t =>
                         typeof(IAudioPlugin).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface &&
@@ -79,10 +80,12 @@ public static class PluginLoader
     internal static IAudioPluginEditor LoadRackEditor(Func<int> getVersion, Func<string> getMessage, Func<string[]> getPlugins,
         Func<int, bool> isLoaded, Func<string[]> findAvailable, Action<int> load, Action<int> open, Action<int> toggleFullscreen,
         Action<int> remove, Func<string?> getSession, Func<string[]> findSessions, Func<string, bool> sessionExists,
-        Action<string> loadSession, Action<string> saveSession)
+        Action<string> loadSession, Action<string> saveSession, Action newSession, Func<(int Serial, string? Text)> getPrompt,
+        Action<int, string?> answerPrompt)
     {
         return LoadEditor(typeof(RackEditor), "Plugin list", getVersion, getMessage, getPlugins, isLoaded, findAvailable, load,
-            open, toggleFullscreen, remove, getSession, findSessions, sessionExists, loadSession, saveSession);
+            open, toggleFullscreen, remove, getSession, findSessions, sessionExists, loadSession, saveSession, newSession,
+            getPrompt, answerPrompt);
     }
 
     static IAudioPluginEditor LoadEditor(Type editorType, string contextName, params object[] arguments)
@@ -107,13 +110,24 @@ public static class PluginLoader
         return application;
     }
 
+    /// <summary>
+    /// Starts unloading a plugin loaded by path (<see cref="Load(string)"/>), once it's stopped, disposed and no longer
+    /// referenced: its assemblies go at a later GC, and their files with them. Native libraries stay (the OS loads them
+    /// once per process). Nothing for a plugin built into the application.
+    /// </summary>
+    public static void Unload(IAudioPlugin plugin)
+    {
+        if (AssemblyLoadContext.GetLoadContext(plugin.GetType().Assembly) is { IsCollectible: true } context)
+            context.Unload();
+    }
+
     class PluginLoadContext : AssemblyLoadContext
     {
         readonly AssemblyDependencyResolver resolver;
 
         // Resolves through the .deps.json of the assembly at resolverPath: the plugin's own, or the application's.
-        public PluginLoadContext(string resolverPath, string? name = null)
-            : base(name ?? Path.GetFileNameWithoutExtension(resolverPath))
+        public PluginLoadContext(string resolverPath, string? name = null, bool collectible = false)
+            : base(name ?? Path.GetFileNameWithoutExtension(resolverPath), collectible)
         {
             resolver = new AssemblyDependencyResolver(resolverPath);
         }

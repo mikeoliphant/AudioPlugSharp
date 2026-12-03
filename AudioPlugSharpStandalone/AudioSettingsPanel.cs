@@ -9,18 +9,20 @@ namespace AudioPlugSharpStandalone;
 /// The audio settings, shown above the status strip when it's opened (the strip stays below as the panel's status
 /// bar), laid out as SpiceForge's audio dialog, in outlined sections: the driver, the device and its control panel, and
 /// the input and output channels; the MIDI inputs (for a plugin that takes MIDI); rate and buffer size; a test (a tone or
-/// the inputs looped back) with a level meter per chosen channel beside it; then Cancel/OK. OK and Test apply the settings (and save them).
+/// the inputs looped back) with a level meter per chosen channel beside it; a message row; then Load global, Save global,
+/// Cancel and OK. OK and Test apply the settings (and save them). Load global shows the global settings (shared by every standalone
+/// host) for OK to apply; Save global saves the choices shown as them.
 ///
 /// Device work (looking for devices, reading one, applying, the test, the control panel) runs off the UI thread, one
 /// step at a time, with a message saying what it waits for; each step's result is used on the UI thread, in
-/// <see cref="Tick"/>. Meanwhile OK, Test and Control panel do nothing; Cancel still closes.
+/// <see cref="Tick"/>. Meanwhile OK, Test, Control panel and the global buttons do nothing; Cancel still closes.
 /// </summary>
 public class AudioSettingsPanel : VerticalStack
 {
     /// <summary>The narrowest the panel lays out well, in logical units: the window widens to it while it's open.</summary>
     public const int MinWidth = 520;
 
-    const int RowHeight = 34, HeaderHeight = 28, ButtonsHeight = 36;
+    const int RowHeight = 34, HeaderHeight = 28, ButtonsHeight = 36, MessageHeight = 24;
     // The most rows the channel and MIDI lists ask for: beyond that, they scroll.
     const int MaxListRows = 4;
 
@@ -31,6 +33,8 @@ public class AudioSettingsPanel : VerticalStack
     readonly Action<AudioConfig> applied;
     readonly Action close;
     readonly bool hasMidiInput;
+    readonly Func<AudioConfig?> loadGlobal;
+    readonly Func<AudioConfig, bool> saveGlobal;
 
     readonly DropDown<string> driver = new(), device = new();
     readonly DropDown<int?> rate = new(), buffer = new();
@@ -51,20 +55,25 @@ public class AudioSettingsPanel : VerticalStack
     string waiting = "";
     Action<Task>? then;
 
-    // The last error, shown when nothing is running.
-    string error = "";
+    // The last error, shown when nothing is running; else a note (what Load global or Save global did).
+    string error = "", note = "";
 
     /// <param name="mainClient">What runs on the device when the test doesn't: the plugin.</param>
     /// <param name="applied">A configuration is now in use (to save).</param>
     /// <param name="close">Closes the panel (Cancel, and OK once applied).</param>
     /// <param name="hasMidiInput">Whether the plugin takes MIDI: without it, no MIDI inputs are shown or chosen.</param>
-    public AudioSettingsPanel(AudioEngine engine, IAudioClient mainClient, Action<AudioConfig> applied, Action close, bool hasMidiInput)
+    /// <param name="loadGlobal">The global settings' configuration, or null if none are saved.</param>
+    /// <param name="saveGlobal">Saves a configuration as the global settings; false if it couldn't be.</param>
+    public AudioSettingsPanel(AudioEngine engine, IAudioClient mainClient, Action<AudioConfig> applied, Action close, bool hasMidiInput,
+        Func<AudioConfig?> loadGlobal, Func<AudioConfig, bool> saveGlobal)
     {
         this.engine = engine;
         this.mainClient = mainClient;
         this.applied = applied;
         this.close = close;
         this.hasMidiInput = hasMidiInput;
+        this.loadGlobal = loadGlobal;
+        this.saveGlobal = saveGlobal;
 
         // Given more room than it needs (a window made bigger), the channel and MIDI lists grow.
         HorizontalAlignment = EHorizontalAlignment.Stretch;
@@ -168,17 +177,24 @@ public class AudioSettingsPanel : VerticalStack
 
         Children.Add(Section(testRow));
 
-        // The message, cut short if it's too long for the room beside the buttons (all of it is in its tooltip).
+        // The message, on a row of its own above the buttons (always there, so the panel doesn't change height), cut short
+        // if it's too long (all of it is in its tooltip).
         message = new FittedTextBlock
         {
             HorizontalAlignment = EHorizontalAlignment.Stretch,
+            DesiredHeight = MessageHeight,
             VerticalAlignment = EVerticalAlignment.Center,
             RequestTextWidth = false,
             Margin = new LayoutPadding(LabelIndent, 0, 0, 0)
         };
 
+        Children.Add(message);
+
+        // The global settings on the left, Cancel and OK on the right.
         var buttons = new HorizontalStack { HorizontalAlignment = EHorizontalAlignment.Stretch, DesiredHeight = ButtonsHeight, ChildSpacing = Spacing };
-        buttons.Children.Add(message);
+        buttons.Children.Add(Button("Load global", LoadGlobal));
+        buttons.Children.Add(Button("Save global", SaveGlobal));
+        buttons.Children.Add(new UIElement { HorizontalAlignment = EHorizontalAlignment.Stretch });
         buttons.Children.Add(Button("Cancel", Cancel));
         buttons.Children.Add(new TextButton("OK", Ok) { Primary = true });
         Children.Add(buttons);
@@ -320,17 +336,25 @@ public class AudioSettingsPanel : VerticalStack
         return true;
     }
 
-    // What's running, or else the last error.
+    // What's running, or else the last error, or else the note.
     void ShowMessage()
     {
         bool busy = running != null;
-        string text = busy ? waiting + "..." : error;
+        bool isError = !busy && (error != "");
+        string text = busy ? waiting + "..." : isError ? error : note;
 
         if (text == message.Text)
             return;
 
         message.Text = text;
-        message.TextColor = busy ? Layout.Current.Theme.MutedText : Layout.Current.Theme.Warning;
+        message.TextColor = isError ? Layout.Current.Theme.Warning : Layout.Current.Theme.MutedText;
+    }
+
+    // A new start for the message: no error, no note.
+    void ClearMessage()
+    {
+        error = "";
+        note = "";
     }
 
     /// <summary>[UI thread] Carries on with device work that finished, and updates the meters. Call every frame, open
@@ -384,7 +408,7 @@ public class AudioSettingsPanel : VerticalStack
     /// <summary>Shows the configuration in use. Called when the panel opens.</summary>
     public void Refresh()
     {
-        error = "";
+        ClearMessage();
 
         AudioConfig config = engine.Config;
 
@@ -398,7 +422,7 @@ public class AudioSettingsPanel : VerticalStack
     // the first.
     void DriverChanged()
     {
-        error = "";
+        ClearMessage();
 
         AudioConfig config = engine.ConfigFor(driver.Value!);
 
@@ -416,7 +440,7 @@ public class AudioSettingsPanel : VerticalStack
 
     void DeviceChanged()
     {
-        error = "";
+        ClearMessage();
 
         LoadDeviceInfo(null, null, null, null, CurrentMidi());
     }
@@ -545,7 +569,7 @@ public class AudioSettingsPanel : VerticalStack
     // Moves the engine to the settings shown, then (if it took) carries on with tookEffect, or else with failed.
     void Apply(Action tookEffect, Action? failed = null)
     {
-        error = "";
+        ClearMessage();
 
         AudioConfig selected = Selected();
 
@@ -588,7 +612,7 @@ public class AudioSettingsPanel : VerticalStack
         if (Busy)
             return;
 
-        error = "";
+        ClearMessage();
 
         string? controlDriver = driver.Value, controlDevice = device.Value;
 
@@ -600,6 +624,60 @@ public class AudioSettingsPanel : VerticalStack
             // The driver may have changed its rate or buffer sizes.
             LoadDeviceInfo(inputs.Checked, outputs.Checked, rate.Value, buffer.Value, CurrentMidi());
         });
+    }
+
+    // ---- the global settings ----------------------------------------------------------------------------------------
+
+    // Shows the global settings, to apply with OK (or Test) as any other choice. MIDI inputs they don't have (saved by a
+    // host without MIDI) stay as they are.
+    void LoadGlobal()
+    {
+        if (Busy)
+            return;
+
+        ClearMessage();
+
+        AudioConfig? config = loadGlobal();
+
+        if (config == null)
+        {
+            note = "No global settings saved yet";
+
+            ShowMessage();
+
+            return;
+        }
+
+        if (!engine.Drivers.Any(d => string.Equals(d.DriverName, config.Driver, StringComparison.OrdinalIgnoreCase)))
+        {
+            error = $"The global settings' driver ({config.Driver}) isn't available here";
+
+            ShowMessage();
+
+            return;
+        }
+
+        driver.SelectValue(d => string.Equals(d, config.Driver, StringComparison.OrdinalIgnoreCase));
+
+        note = "Global settings shown: OK applies them";
+
+        ShowConfig(config, config.MidiInputs == null ? CurrentMidi() : null);
+    }
+
+    // Saves the choices shown as the global settings (they needn't be applied here).
+    void SaveGlobal()
+    {
+        if (Busy)
+            return;
+
+        ClearMessage();
+
+        if (saveGlobal(Selected()))
+            note = "Saved as the global settings";
+        else
+            error = "The global settings couldn't be saved";
+
+        ShowMessage();
     }
 
     // ---- the test ---------------------------------------------------------------------------------------------------

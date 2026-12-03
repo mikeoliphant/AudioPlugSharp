@@ -144,7 +144,7 @@ public class StandaloneHost
             instance.Initialize(LoadState());
         }
 
-        settings = AudioSettings.Load(SaveFolder);
+        settings = LoadAudioSettings();
         engine = new AudioEngine(StartupConfig(settings), AudioEngine.PlatformDrivers(name), LastConfigFor);
         engine.Log += (level, message) => Logger.Log($"Audio: {message}");
         engine.StateChanged += () => audioStateChanged = true; // shown in the status strip, on the UI thread
@@ -423,7 +423,8 @@ public class StandaloneHost
         try
         {
             strip = new StatusStrip(window, EditorPixels(height), window.ClientWidth, Pixels(stripHeight), scale,
-                s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false), HasMidiInput));
+                s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false), HasMidiInput,
+                    LoadGlobalAudioConfig, SaveGlobalAudioConfig));
 
             strip.Clicked += () =>
             {
@@ -461,6 +462,14 @@ public class StandaloneHost
         window.ScaleChanged += ScaleChanged;
         window.CloseRequested += () =>
         {
+            // Unsaved changes: the list asks first, and quits after Save or Don't save (the loop's end closes everything)
+            if (rack?.HasUnsavedChanges() == true)
+            {
+                rack.AskThen("closing", WindowLoop.Quit);
+
+                return false;
+            }
+
             rack?.CloseWindows();
             CloseEditor(); // while their windows still exist
             CloseStrip();
@@ -497,7 +506,7 @@ public class StandaloneHost
 
         if (SaveFolder != defaultSaveFolder) rack.UseFolder(SaveFolder);
 
-        rack.SessionChanged = () => window!.SetTitle($"{rack.SessionName} - {name}");
+        rack.SessionChanged = () => window!.SetTitle(rack.SessionName != null ? $"{rack.SessionName} - {name}" : name);
 
         foreach (string path in startupPlugins)
             rack.Load(path);
@@ -557,6 +566,46 @@ public class StandaloneHost
     {
         settings.Remember(config);
         settings.Save(SaveFolder);
+    }
+
+    // The global audio settings are in the user's AudioPlugSharp folder, shared by every standalone host; with a save folder
+    // given (--save-folder, tests), in there instead.
+    string GlobalSettingsFolder => SaveFolder == defaultSaveFolder ? SessionStore.DefaultFolder : SaveFolder;
+
+    // The host's own audio settings; without any yet, the global ones (not their settings window's place, which is the
+    // host's).
+    AudioSettings LoadAudioSettings()
+    {
+        if (AudioSettings.Exists(SaveFolder) || !AudioSettings.Exists(GlobalSettingsFolder, AudioSettings.GlobalFileName))
+            return AudioSettings.Load(SaveFolder);
+
+        Logger.Log("Audio: no settings of its own yet, so starting from the global ones");
+
+        AudioSettings global = AudioSettings.Load(GlobalSettingsFolder, AudioSettings.GlobalFileName);
+
+        global.SettingsWindow = null;
+
+        return global;
+    }
+
+    AudioConfig? LoadGlobalAudioConfig()
+    {
+        if (!AudioSettings.Exists(GlobalSettingsFolder, AudioSettings.GlobalFileName)) return null;
+
+        return AudioSettings.Load(GlobalSettingsFolder, AudioSettings.GlobalFileName).Config;
+    }
+
+    // A host without MIDI saves no MIDI inputs: the global ones stay as they were.
+    bool SaveGlobalAudioConfig(AudioConfig config)
+    {
+        AudioSettings global = AudioSettings.Load(GlobalSettingsFolder, AudioSettings.GlobalFileName);
+
+        if (!HasMidiInput) config = config with { MidiInputs = global.For(config.Driver)?.MidiInputs };
+
+        global.Remember(config);
+        global.SettingsWindow = null;
+
+        return global.Save(GlobalSettingsFolder, AudioSettings.GlobalFileName);
     }
 
     bool PanelOpen => strip?.IsOpen == true;

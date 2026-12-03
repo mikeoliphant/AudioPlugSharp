@@ -16,6 +16,9 @@ internal class PluginRack
         // As last saved or loaded
         public byte[]? State { get; set; }
 
+        // The plugin's own state as of the last save or session load, to tell whether it changed since
+        public byte[]? SavedState { get; set; }
+
         // Of one that couldn't be loaded, for saving it again
         public bool EditorOpen { get; init; }
 
@@ -32,6 +35,17 @@ internal class PluginRack
     List<AvailablePlugin> available = new();
     string message = "";
     int version;
+
+    // Plugins added or removed since the last save or session load
+    bool listChanged;
+
+    // The question about unsaved changes the list shows (a new one has a new serial), and what follows a yes or no
+    string? prompt;
+    int promptSerial;
+    Action? afterPrompt;
+
+    /// <summary>The list's answers to the question about unsaved changes.</summary>
+    public const int AnswerSave = 0, AnswerDontSave = 1, AnswerCancel = 2;
 
     public PluginRack(PluginMixer mixer, Action showAudioSettings, IReadOnlyList<string> pluginFolders)
     {
@@ -58,12 +72,20 @@ internal class PluginRack
             i => Request(() => Load(available[i].Path)),
             i => RequestFor(i, s => s.Window?.Open()),
             i => RequestFor(i, s => s.Window?.ToggleFullscreen()),
-            i => RequestFor(i, Remove),
+            i => RequestFor(i, slot =>
+            {
+                Remove(slot);
+
+                listChanged = true;
+            }),
             () => SessionName,
             () => store.FindSessions(),
             name => store.Exists(name),
-            name => Request(() => LoadSession(name)),
-            name => Request(() => SaveSession(name)));
+            name => Request(() => AskThen($"loading {name}", () => LoadSession(name))),
+            name => Request(() => SaveSession(name)),
+            () => Request(() => AskThen("starting a new session", NewSession)),
+            () => (promptSerial, prompt),
+            (answer, name) => Request(() => Answer(answer, name)));
     }
 
     void Request(Action action)
@@ -114,6 +136,8 @@ internal class PluginRack
         try
         {
             Open(Add(path, null));
+
+            listChanged = true;
         }
         catch (Exception e)
         {
@@ -143,6 +167,8 @@ internal class PluginRack
         catch
         {
             instance?.Dispose();
+
+            if (instance != null) PluginLoader.Unload(instance.Plugin);
 
             throw;
         }
@@ -190,6 +216,9 @@ internal class PluginRack
         LogFailure(slot.Instance);
 
         slot.Instance.Dispose();
+
+        // Its DLLs are let go at a later GC, so a rebuilt plugin can replace them
+        PluginLoader.Unload(slot.Instance.Plugin);
     }
 
     // ---- sessions -----------------------------------------------------------------------------------------------
@@ -233,7 +262,26 @@ internal class PluginRack
             }
         }
 
+        // The states as the plugins give them back, not as in the file: a plugin's serializer may write them differently
+        foreach (Slot slot in slots)
+            slot.SavedState = CurrentState(slot);
+
+        listChanged = false;
+
         UseSession(name);
+    }
+
+    // No plugins, and no session (a save asks for a name).
+    void NewSession()
+    {
+        ShowMessage("");
+
+        foreach (Slot slot in slots.ToArray())
+            Remove(slot);
+
+        listChanged = false;
+
+        UseSession(null);
     }
 
     // A plugin that isn't where it was: an installed one of the same name, if there is one.
@@ -246,13 +294,14 @@ internal class PluginRack
         return PluginScanner.Scan(pluginFolders).FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))?.Path ?? path;
     }
 
-    void SaveSession(string name)
+    // Returns whether it was saved.
+    bool SaveSession(string name)
     {
         if (!SessionStore.IsValidName(name))
         {
             ShowMessage("That can't be a session's name");
 
-            return;
+            return false;
         }
 
         try
@@ -265,12 +314,19 @@ internal class PluginRack
 
             ShowMessage($"{name}: not saved ({e.Message})");
 
-            return;
+            return false;
         }
+
+        foreach (Slot slot in slots)
+            slot.SavedState = slot.State;
+
+        listChanged = false;
 
         ShowMessage($"Saved {name}");
 
         UseSession(name);
+
+        return true;
     }
 
     static SessionPlugin Saved(Slot slot)
@@ -290,7 +346,7 @@ internal class PluginRack
         return new SessionPlugin(slot.Path, slot.State, slot.Window!.IsOpen);
     }
 
-    void UseSession(string name)
+    void UseSession(string? name)
     {
         SessionName = name;
         version++;
@@ -298,6 +354,86 @@ internal class PluginRack
         store.SaveSettings(store.LoadSettings() with { LastSession = name });
 
         SessionChanged?.Invoke();
+    }
+
+    // ---- unsaved changes ----------------------------------------------------------------------------------------
+
+    /// <summary>Whether plugins were added or removed, or a plugin's state changed, since the last save or session load.
+    /// Asks the plugins for their states.</summary>
+    public bool HasUnsavedChanges() => UnsavedChange() != null;
+
+    // What's unsaved (the first change found), or null.
+    string? UnsavedChange()
+    {
+        if (listChanged) return "plugins were added or removed";
+
+        foreach (Slot slot in slots)
+        {
+            if (slot.Instance == null) continue;
+
+            if (!CurrentState(slot).AsSpan().SequenceEqual(slot.SavedState))
+                return $"{slot.Name}'s state changed";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Does <paramref name="proceed"/> now if nothing is unsaved; otherwise the list asks whether to save first ("Save the
+    /// changes before <paramref name="what"/>?"), and it's done after Save (once saved) or Don't save, not after Cancel.
+    /// </summary>
+    public void AskThen(string what, Action proceed)
+    {
+        string? change = UnsavedChange();
+
+        if (change == null)
+        {
+            proceed();
+
+            return;
+        }
+
+        Logger.Log($"Unsaved changes before {what}: {change}");
+
+        string session = SessionName != null ? $" to {SessionName}" : "";
+
+        prompt = $"Save the changes{session} before {what}?";
+        promptSerial++;
+        afterPrompt = proceed;
+        version++;
+    }
+
+    // The list's answer. Save without a session needs the name the list asked for.
+    void Answer(int answer, string? name)
+    {
+        Action? proceed = afterPrompt;
+
+        prompt = null;
+        afterPrompt = null;
+        version++;
+
+        if ((proceed == null) || (answer == AnswerCancel)) return;
+
+        if ((answer == AnswerSave) && !SaveSession(name ?? SessionName ?? "")) return;
+
+        proceed();
+    }
+
+    // The plugin's state now (null for one that isn't loaded, or can't give it: as if unchanged, its last one).
+    static byte[]? CurrentState(Slot slot)
+    {
+        if (slot.Instance == null) return slot.SavedState;
+
+        try
+        {
+            return slot.Instance.GetState();
+        }
+        catch (Exception e)
+        {
+            Logger.Log($"{slot.Name}: could not get the state: {e}");
+
+            return slot.SavedState;
+        }
     }
 
     // ---- the host's ---------------------------------------------------------------------------------------------
