@@ -223,7 +223,18 @@ internal class PluginRack
 
     // ---- sessions -----------------------------------------------------------------------------------------------
 
-    // Replaces the plugins with the session's.
+    // A session whose plugins are being loaded, one per idle, and the next one to load
+    class SessionLoad(string name, Session session)
+    {
+        public string Name { get; } = name;
+        public Session Session { get; } = session;
+        public int Next { get; set; }
+    }
+
+    SessionLoad? sessionLoad;
+
+    // Replaces the plugins with the session's. They load one per idle, as when loaded by hand: on Linux, two editors
+    // opened in one go froze the whole system.
     void LoadSession(string name)
     {
         Session session;
@@ -246,8 +257,18 @@ internal class PluginRack
         foreach (Slot slot in slots.ToArray())
             Remove(slot);
 
-        foreach (SessionPlugin plugin in session.Plugins)
+        listChanged = false;
+
+        sessionLoad = new SessionLoad(name, session);
+    }
+
+    // Loads the session's next plugin, or finishes the session once they're all loaded.
+    void LoadNextSessionPlugin(SessionLoad load)
+    {
+        if (load.Next < load.Session.Plugins.Count)
         {
+            SessionPlugin plugin = load.Session.Plugins[load.Next++];
+
             try
             {
                 Slot slot = Add(Locate(plugin.Path), plugin.State);
@@ -257,10 +278,15 @@ internal class PluginRack
             catch (Exception e)
             {
                 slots.Add(new Slot(plugin.Path, null, null) { State = plugin.State, EditorOpen = plugin.EditorOpen });
+                version++;
 
                 ShowMessage(LoadFailure(plugin.Path, e));
             }
+
+            return;
         }
+
+        sessionLoad = null;
 
         // The states as the plugins give them back, not as in the file: a plugin's serializer may write them differently
         foreach (Slot slot in slots)
@@ -268,7 +294,7 @@ internal class PluginRack
 
         listChanged = false;
 
-        UseSession(name);
+        UseSession(load.Name);
     }
 
     // No plugins, and no session (a save asks for a name).
@@ -365,6 +391,9 @@ internal class PluginRack
     // What's unsaved (the first change found), or null.
     string? UnsavedChange()
     {
+        // Nothing to save while a session loads: only its plugins, as they were saved
+        if (sessionLoad != null) return null;
+
         if (listChanged) return "plugins were added or removed";
 
         foreach (Slot slot in slots)
@@ -441,7 +470,24 @@ internal class PluginRack
     /// <summary>Does what was asked for, and runs the open editors.</summary>
     public void Idle(double secondsElapsed)
     {
-        while (requests.TryDequeue(out Action? request))
+        // While a session loads, the list's requests wait for it
+        if (sessionLoad != null)
+        {
+            try
+            {
+                LoadNextSessionPlugin(sessionLoad);
+            }
+            catch (Exception e)
+            {
+                sessionLoad = null;
+
+                Logger.Log("Plugin list: " + e);
+
+                ShowMessage(e.Message);
+            }
+        }
+
+        while ((sessionLoad == null) && requests.TryDequeue(out Action? request))
         {
             try
             {
