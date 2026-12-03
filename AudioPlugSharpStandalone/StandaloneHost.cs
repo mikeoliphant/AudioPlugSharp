@@ -82,18 +82,20 @@ public class StandaloneHost
     // A host for plugins loaded while it runs (PluginRack), from the installed ones and those in pluginFolders. Those in
     // pluginPaths are loaded at the start.
     internal StandaloneHost(IReadOnlyList<string> pluginFolders, IReadOnlyList<string> pluginPaths)
-        : this("AudioPlugSharpStandalone")
+        : this("AudioPlugSharpStandalone", SessionStore.DefaultFolder)
     {
         rack = new PluginRack(mixer, ShowAudioSettings, pluginFolders);
 
         startupPlugins = pluginPaths;
     }
 
-    StandaloneHost(string name)
+    // A host of one keeps its things in a folder named after its plugin; a host of several, in the user's AudioPlugSharp
+    // folder, with its sessions.
+    StandaloneHost(string name, string? saveFolder = null)
     {
         this.name = name;
 
-        SaveFolder = defaultSaveFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), name);
+        SaveFolder = defaultSaveFolder = saveFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), name);
     }
 
     readonly string defaultSaveFolder;
@@ -106,7 +108,8 @@ public class StandaloneHost
     public IAudioPlugin? Plugin => instance?.Plugin;
 
     /// <summary>Where the plugin's state is kept between runs (as by AudioPlugSharp 0.7's standalone hosts), and the
-    /// audio settings.</summary>
+    /// audio settings. A host of several plugins keeps its sessions and settings there too (by default the user's
+    /// AudioPlugSharp folder).</summary>
     public string SaveFolder { get; set; }
 
     /// <summary>The audio driver to use instead of the saved one (None, ASIO, ALSA, JACK). Another driver starts from the

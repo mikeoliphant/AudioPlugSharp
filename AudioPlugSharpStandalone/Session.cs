@@ -9,7 +9,8 @@ internal record SessionPlugin(string Path, byte[]? State, bool EditorOpen);
 /// <summary>The plugins of a host that runs several, as saved.</summary>
 internal record Session(IReadOnlyList<SessionPlugin> Plugins);
 
-/// <summary>What the host remembers between runs, whatever the session (<c>Settings.json</c>).</summary>
+/// <summary>What the host of several plugins remembers between runs, whatever the session
+/// (<c>MultiHostSettings.json</c>).</summary>
 internal record StandaloneSettings
 {
     /// <summary>The session last loaded or saved: opened at the start.</summary>
@@ -32,7 +33,7 @@ internal class SessionStore
     public SessionStore(string folder)
     {
         sessionFolder = Path.Combine(folder, "Sessions");
-        settingsFile = Path.Combine(folder, "Settings.json");
+        settingsFile = Path.Combine(folder, "MultiHostSettings.json");
     }
 
     public static string DefaultFolder =>
