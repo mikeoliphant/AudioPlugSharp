@@ -90,7 +90,9 @@ namespace AudioPlugSharp
         public bool HasUserInterface { get; protected set; }
         public virtual uint EditorWidth { get; protected set; }
         public virtual uint EditorHeight { get; protected set; }
-        public virtual bool CanResizeEditor => false;
+        /// <summary>Whether the host may resize the editor: true by default (AudioPlugSharp's editors follow the size
+        /// they're given). Override it to return false for an editor that only works at its own size.</summary>
+        public virtual bool CanResizeEditor => true;
 
         public AudioPluginBase()
         {

@@ -858,7 +858,11 @@ public class StandaloneHost
         if (!editorOpen || !editor!.CanResizeEditor) return;
         uint units = EditorUnits(width), unitsHigh = EditorUnits(height);
         if (units == editor.EditorWidth && unitsHigh == editor.EditorHeight) return;
-        if (!editor.SetEditorSize(units, unitsHigh) && !editorWindow!.IsFullscreen)
+        bool took = editor.SetEditorSize(units, unitsHigh);
+
+        instance?.EditorSizeChanged(editor);
+
+        if (!took && !editorWindow!.IsFullscreen)
             SizeWindowToContent(); // the size it took instead
     }
 

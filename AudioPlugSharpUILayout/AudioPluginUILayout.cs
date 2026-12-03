@@ -133,12 +133,6 @@ namespace AudioPlugSharpUILayout
             }
         }
 
-        /// <summary>Whether the host may resize the editor: true by default.</summary>
-        public override bool CanResizeEditor
-        {
-            get { return true; }
-        }
-
         /// <summary>The editor's width: the generated editor's (fitting the parameters) if it is used, until the host
         /// resizes it.</summary>
         public override uint EditorWidth

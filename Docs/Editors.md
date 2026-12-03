@@ -89,7 +89,7 @@ A **ParameterControl** pops its value in while the user changes it. To show the 
 
 **EditorWidth** and **EditorHeight** are in pixels at 100% display scale. On high-DPI screens the editor is scaled up automatically, and your user interface code doesn't need to change.
 
-To let the DAW resize the editor, override **CanResizeEditor** to return true. The editor's layout then follows the new size.
+The DAW can resize the editor, and the editor's layout follows the new size. The size is saved with the plugin's state. For an editor that only works at its own size, override **CanResizeEditor** to return false.
 
 The layout's **Scale** is yours to use, for example for a user zoom setting. It combines with the display scale.
 

@@ -62,15 +62,27 @@ internal class PluginInstance : IStandaloneHost, IDisposable
         processor.Initialize();
         PrepareParameters();
         editsEnabled = true;
+
+        // The editor size before the state: a different one after it is a saved size (for a generated editor)
+        defaultEditorSize = EditorSize();
+
         if (state != null) RestoreState(state);
+
         BitsPerSample = (processor.SampleFormatsSupported & EAudioBitsPerSample.Bits32) != 0 ? EAudioBitsPerSample.Bits32 : EAudioBitsPerSample.Bits64;
 
         HasMidiInput = processor.HasMidiInput;
     }
 
-    /// <summary>The editor to show: the plugin's, or one generated from its parameters (at least
-    /// <paramref name="generatedMinWidth"/> wide) if it has none that this platform's windows can show. Null without
-    /// either.</summary>
+    (uint Width, uint Height)? defaultEditorSize;
+
+    (uint Width, uint Height)? EditorSize() => plugin.Editor is IAudioPluginEditor editor ? (editor.EditorWidth, editor.EditorHeight) : null;
+
+    /// <summary>The editor to show: the plugin's, or one generated from its parameters if it has none that this
+    /// platform's windows can show. Null without either.
+    /// <para>A generated editor starts as large as its controls need laid out at their default columns, and at least
+    /// <paramref name="generatedMinWidth"/> wide. Resized, its size is the plugin's (<see cref="EditorSizeChanged"/>),
+    /// saved with the plugin's state as for an editor of its own, and it comes back at that size, narrower than the least
+    /// width too, but never smaller than its controls fit in (the generated editor keeps to that).</para></summary>
     public IAudioPluginEditor? CreateEditor(uint generatedMinWidth)
     {
         if (CanShow(plugin.Editor)) return plugin.Editor;
@@ -81,7 +93,13 @@ internal class PluginInstance : IStandaloneHost, IDisposable
         {
             IAudioPluginEditor generated = PluginLoader.LoadGeneratedEditor(processor.Parameters, generatedMinWidth, plugin.PluginName);
 
-            if (CanShow(generated)) return generated;
+            if (!CanShow(generated)) return null;
+
+            // A saved size: the plugin's isn't what it was before its state was restored
+            if (EditorSize() is (uint, uint) saved && (saved != defaultEditorSize))
+                generated.SetEditorSize(saved.Width, saved.Height);
+
+            return generated;
         }
         catch (Exception e)
         {
@@ -89,6 +107,15 @@ internal class PluginInstance : IStandaloneHost, IDisposable
         }
 
         return null;
+    }
+
+    /// <summary>The editor took a new size from the host: a generated one's goes to the plugin, whose state keeps it (an
+    /// editor of its own keeps its size itself).</summary>
+    public void EditorSizeChanged(IAudioPluginEditor editor)
+    {
+        if ((editor == plugin.Editor) || (plugin.Editor == null)) return;
+
+        plugin.Editor.SetEditorSize(editor.EditorWidth, editor.EditorHeight);
     }
 
     // Whether the editor can be shown in this platform's windows.

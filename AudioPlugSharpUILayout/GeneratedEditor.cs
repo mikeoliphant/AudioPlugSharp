@@ -29,6 +29,23 @@ public class GeneratedEditor : AudioPluginUILayout
         EditorHeight = height;
     }
 
+    /// <summary>Takes the size, or the least the controls fit in: one column wide, and as high as the rows of the columns
+    /// that fit the width (the panel flows its controls into those). Returns whether it took the size asked for.</summary>
+    public override bool SetEditorSize(uint width, uint height)
+    {
+        ParameterPanel.GetSize(parameters.Count, 1, out uint oneColumnWidth, out _);
+
+        uint fitWidth = System.Math.Max(width, oneColumnWidth);
+
+        ParameterPanel.GetSize(parameters.Count, ParameterPanel.ColumnsFitting(fitWidth, parameters.Count), out _, out uint rowsHeight);
+
+        uint fitHeight = System.Math.Max(height, rowsHeight);
+
+        base.SetEditorSize(fitWidth, fitHeight);
+
+        return (fitWidth == width) && (fitHeight == height);
+    }
+
     protected override UIElement CreateEditorUI()
     {
         panel = new ParameterPanel(parameters);

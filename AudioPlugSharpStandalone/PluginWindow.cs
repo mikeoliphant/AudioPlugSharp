@@ -212,7 +212,11 @@ internal class PluginWindow
 
         if (units == editor.EditorWidth && unitsHigh == editor.EditorHeight) return;
 
-        if (!editor.SetEditorSize(units, unitsHigh) && !editorWindow.IsFullscreen)
+        bool took = editor.SetEditorSize(units, unitsHigh);
+
+        instance.EditorSizeChanged(editor);
+
+        if (!took && !editorWindow.IsFullscreen)
             SizeWindow(); // the size it took instead
     }
 
