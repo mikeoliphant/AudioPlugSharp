@@ -10,10 +10,10 @@
 # must be v<version>. A version with a suffix (0.8.0-preview.1) makes a pre-release.
 #
 # The tag is made on the commit the workflow runs on, and pushed only once the packages are built and tested, so a
-# failed run leaves nothing behind. A tag already on this commit is reused; one on another commit is refused (the
-# version wasn't bumped). To release an existing tag, choose the tag in "Use workflow from". A tag that already has a
-# release (a draft or published) is refused: delete a draft on GitHub to run again, so its notes aren't lost to a
-# rerun.
+# failed run leaves nothing behind. A tag that already has a release (a draft or published) is refused: delete a draft
+# on GitHub to run again, so its notes aren't lost to a rerun. A tag without a release is reused: one on another commit
+# (left by a run whose draft was deleted) is moved to this commit, again only once the packages are built and tested.
+# To release an existing tag where it is, choose the tag in "Use workflow from".
 name: Release
 
 on:
@@ -86,15 +86,16 @@ jobs:
 
         rm release.json
 
+        # No release has the tag (checked above), so a tag on another commit can be moved
         sha=$(git rev-parse HEAD)
         if existing=$(git rev-parse -q --verify "refs/tags/$tag^{commit}"); then
-          if [ "$existing" != "$sha" ]; then
-            echo "$tag is on $existing, not this commit ($sha): bump the version, or run this from the tag."
-            exit 1
+          if [ "$existing" = "$sha" ]; then
+            echo "$tag is already on this commit: reusing it."
+            new_tag=false
+          else
+            echo "$tag is on $existing and has no release: it will be moved to $sha."
+            new_tag=true
           fi
-
-          echo "$tag is already on this commit: reusing it."
-          new_tag=false
         else
           echo "$tag is new: it will be made on $sha."
           new_tag=true
@@ -149,12 +150,13 @@ jobs:
 
         echo "FILES=${files[*]}" >> "$GITHUB_ENV"
 
+    # Forced, to move a tag that a run whose draft was deleted left on another commit
     - name: Push the tag
       if: env.NEW_TAG == 'true'
       run: |
-        git tag "$TAG" "$SHA"
+        git tag -f "$TAG" "$SHA"
 
-        git push origin "refs/tags/$TAG"
+        git push -f origin "refs/tags/$TAG"
 
     - name: Create the draft release
       run: |
