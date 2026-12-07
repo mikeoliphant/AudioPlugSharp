@@ -3,7 +3,7 @@
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
 		<OutputType>Library</OutputType>
-		<Description>Easily create VST (VST3) audio plugins in C# .NET.</Description>
+		<Description>Easily create audio plugins (VST3, CLAP) in C# .NET</Description>
 		<GeneratePackageOnBuild>true</GeneratePackageOnBuild>
 	</PropertyGroup>
 
