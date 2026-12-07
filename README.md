@@ -7,7 +7,7 @@ macOS is not currently directly supported. If you are interested in Mac support,
 
 # Current Release
 
-**Note:** the packages on NuGet are for the previous version (0.7), which made Windows-only VST3 plugins. This version isn't on NuGet yet (**AudioPlugSharpBridge** isn't there at all): to use it now, build it from this repository - see [Building Instructions](#audioplugsharp-building-instructions).
+The current version is 0.8, which makes CLAP and VST3 plugins for Windows and Linux. Coming from 0.7? See [Upgrading From Earlier Versions](#upgrading-from-earlier-versions).
 
 NuGet packages are available:
 
@@ -15,9 +15,11 @@ NuGet packages are available:
 
 [AudioPlugSharpBridge](https://www.nuget.org/packages/AudioPlugSharpBridge) (Needed to load your plugin in a DAW - it creates the CLAP and VST3 plugin files)
 
+[AudioPlugSharpUILayout](https://www.nuget.org/packages/AudioPlugSharpUILayout) (Also needed for UILayout user interfaces)
+
 [AudioPlugSharpWPF](https://www.nuget.org/packages/AudioPlugSharpWPF) (Also needed for WPF user interfaces)
 
-For UILayout user interfaces, reference the **AudioPlugSharpUILayout** project from this repository (it is not on NuGet yet).
+[AudioPlugSharpStandalone](https://www.nuget.org/packages/AudioPlugSharpStandalone) (For running your plugin as an application of its own - see [Creating a Stand-Alone Application](#creating-a-stand-alone-application))
 
 # Plugin Project Setup and Deployment
 
@@ -89,7 +91,7 @@ Options:
 - **--audio <driver>**, **--audio-device <name>**, **--sample-rate <hz>**, **--buffer-size <frames>** - choose the audio device from the command line
 - **--list-audio** - list the audio drivers and their devices
 
-To make an application of your own for your plugin, create a console project that references **AudioPlugSharpStandalone** and your plugin project, with this as its program:
+To make an application of your own for your plugin, create a console project that references the **AudioPlugSharpStandalone** package and your plugin project, with this as its program:
 
 ```csharp
 using AudioPlugSharpStandalone;

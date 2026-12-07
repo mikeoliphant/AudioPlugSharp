@@ -7,7 +7,7 @@
 		AudioPlugSharpStandalone. Each sets its own Description.
 	-->
 	<PropertyGroup>
-		<Version>0.8.0-preview.3</Version>
+		<Version>0.8.0</Version>
 		<Authors>Mike Oliphant</Authors>
 		<Copyright>Copyright © Mike Oliphant</Copyright>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
