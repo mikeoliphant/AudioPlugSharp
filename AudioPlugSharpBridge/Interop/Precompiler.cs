@@ -88,7 +88,6 @@ internal static class Precompiler
     {
         private readonly HashSet<MethodBase> _seen = new();
         private readonly Queue<MethodBase> _queue = new();
-        private readonly HashSet<Type> _cctorsRun = new();
         private Dictionary<MethodInfo, List<MethodInfo>>? _overrides;
 
         public int Compiled { get; private set; }
@@ -104,11 +103,12 @@ internal static class Precompiler
             while (_queue.TryDequeue(out var m))
             {
                 if (!InScope(m)) continue;
-                if (CanPrepare(m))
-                {
-                    if (TryPrepare(m)) Compiled++;
-                    RunClassConstructor(m.DeclaringType);
-                }
+                // Compiles only: static constructors are left to run when the plugin first uses the type (most in the
+                // warm-up). Run here, before the plugin exists, they would run any library code the walk might reach,
+                // in the DAW's process and folder (MonoGame's Sdl, reached through a foreach's Dispose, looked for SDL2
+                // next to the DAW before UILayout had loaded it, and every editor failed).
+                if (CanPrepare(m) && TryPrepare(m)) Compiled++;
+
                 foreach (var callee in Callees(m))
                 {
                     Enqueue(callee);
@@ -121,13 +121,6 @@ internal static class Precompiler
 
         private bool InScope(MethodBase m) =>
             m.DeclaringType is { } t && AssemblyLoadContext.GetLoadContext(t.Assembly) == context;
-
-        private void RunClassConstructor(Type? t)
-        {
-            if (t == null || t.ContainsGenericParameters || !_cctorsRun.Add(t)) return;
-            try { RuntimeHelpers.RunClassConstructor(t.TypeHandle); }
-            catch { /* a failing static constructor will fail again (visibly) when the plugin uses the type */ }
-        }
 
         private IEnumerable<MethodInfo> OverridesOf(MethodInfo method)
         {

@@ -37,6 +37,9 @@ Set **PluginID** in your plugin's constructor to a unique name such as **com.myc
 ## Latency
 If your plugin delays the sound, set **LatencySamples** in **InitializeProcessing**, so DAWs can compensate for it. You can change it later (but not from **Process**): the DAW then restarts your plugin's processing. While bypassed, the plugin should still delay the sound by that much.
 
+## Static Data
+A class's static constructor (and its static field initializers) runs the first time the class is used. Before the DAW starts your plugin's audio, AudioPlugSharp runs your **Process** once on silence, so what that reaches is set up off the audio thread. If a class with expensive static data (a large table, a file, anything that allocates) is first used only on another path - a note, a parameter change, real input - its setup runs on the audio thread. Use it once beforehand instead, for example in **InitializeProcessing**. The log shows each activation's audio-thread allocations.
+
 ## Requirements
 Plugins need the .NET 10 runtime (or newer) to be installed. On Windows, install the **.NET Desktop Runtime**, which also covers WPF.
 
