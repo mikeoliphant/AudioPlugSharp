@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using AudioPlugSharp;
 
 namespace AudioPlugSharpStandalone;
@@ -21,6 +21,8 @@ internal class PluginRack
 
         // Of one that couldn't be loaded, for saving it again
         public bool EditorOpen { get; init; }
+        public WindowPosition? EditorPosition { get; init; }
+        public int EditorLayer { get; init; }
 
         public string Name => Instance?.Plugin.PluginName ?? $"{System.IO.Path.GetFileNameWithoutExtension(Path)} (not loaded)";
     }
@@ -120,6 +122,14 @@ internal class PluginRack
     public void UseFolder(string folder)
     {
         store = new SessionStore(folder);
+    }
+
+    /// <summary>The main window as it was when the host last closed, or null.</summary>
+    public MainWindowPlace? LoadMainWindowPlace() => store.LoadSettings().MainWindow;
+
+    public void SaveMainWindowPlace(MainWindowPlace place)
+    {
+        store.SaveSettings(store.LoadSettings() with { MainWindow = place });
     }
 
     /// <summary>Opens the session last loaded or saved, if there is one.</summary>
@@ -229,6 +239,9 @@ internal class PluginRack
         public string Name { get; } = name;
         public Session Session { get; } = session;
         public int Next { get; set; }
+
+        // The editors to open once the plugins are loaded, with their layers
+        public List<(Slot Slot, int Layer)> Editors { get; } = new();
     }
 
     SessionLoad? sessionLoad;
@@ -273,15 +286,36 @@ internal class PluginRack
             {
                 Slot slot = Add(Locate(plugin.Path), plugin.State);
 
-                if (plugin.EditorOpen) Open(slot);
+                slot.Window!.Position = plugin.EditorPosition;
+
+                if (plugin.EditorOpen) load.Editors.Add((slot, plugin.EditorLayer));
             }
             catch (Exception e)
             {
-                slots.Add(new Slot(plugin.Path, null, null) { State = plugin.State, EditorOpen = plugin.EditorOpen });
+                slots.Add(new Slot(plugin.Path, null, null)
+                {
+                    State = plugin.State,
+                    EditorOpen = plugin.EditorOpen,
+                    EditorPosition = plugin.EditorPosition,
+                    EditorLayer = plugin.EditorLayer,
+                });
                 version++;
 
                 ShowMessage(LoadFailure(plugin.Path, e));
             }
+
+            return;
+        }
+
+        // Then their editors, one per idle too, the lowest layer first: the one opened last is on top (in list order for
+        // the same layer)
+        if (load.Editors.Count > 0)
+        {
+            var next = load.Editors.MinBy(editor => editor.Layer);
+
+            load.Editors.Remove(next);
+
+            if (slots.Contains(next.Slot)) Open(next.Slot);
 
             return;
         }
@@ -332,7 +366,10 @@ internal class PluginRack
 
         try
         {
-            store.Save(name, new Session(slots.Select(Saved).ToList()));
+            // The open editors' layers: the order they last had the focus in (the last one is on top)
+            List<Slot> open = slots.Where(slot => slot.Window?.IsOpen == true).OrderBy(slot => slot.Window!.LastFocused).ToList();
+
+            store.Save(name, new Session(slots.Select(slot => Saved(slot, open.IndexOf(slot))).ToList()));
         }
         catch (Exception e)
         {
@@ -355,9 +392,10 @@ internal class PluginRack
         return true;
     }
 
-    static SessionPlugin Saved(Slot slot)
+    static SessionPlugin Saved(Slot slot, int layer)
     {
-        if (slot.Instance == null) return new SessionPlugin(slot.Path, slot.State, slot.EditorOpen);
+        if (slot.Instance == null)
+            return new SessionPlugin(slot.Path, slot.State, slot.EditorOpen, slot.EditorPosition, slot.EditorLayer);
 
         // A plugin that can't give its state keeps the one it had
         try
@@ -369,7 +407,7 @@ internal class PluginRack
             Logger.Log($"{slot.Name}: could not get the state: {e}");
         }
 
-        return new SessionPlugin(slot.Path, slot.State, slot.Window!.IsOpen);
+        return new SessionPlugin(slot.Path, slot.State, slot.Window!.IsOpen, slot.Window.Position, Math.Max(layer, 0));
     }
 
     void UseSession(string? name)

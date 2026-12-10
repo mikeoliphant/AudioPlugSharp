@@ -406,8 +406,15 @@ public class StandaloneHost
     {
         uiThreadId = Environment.CurrentManagedThreadId;
 
-        // The plugin's editor (or one generated for it), or the list of plugins
+        // Sessions and settings are in the save folder, if it's given
+        if ((rack != null) && (SaveFolder != defaultSaveFolder)) rack.UseFolder(SaveFolder);
+
+        // The plugin's editor (or one generated for it), or the list of plugins, at its size when the host last closed
         editor = rack != null ? rack.CreateEditor() : instance!.CreateEditor(NoEditorWidth);
+
+        MainWindowPlace? place = rack?.LoadMainWindowPlace();
+
+        if (place != null) editor!.SetEditorSize(place.Width, place.Height);
 
         bool showEditor = editor != null;
 
@@ -415,6 +422,9 @@ public class StandaloneHost
         int stripHeight = StatusStrip.Height;
 
         window = NativeWindow.CreateTopLevel(name, (int)width, (int)height + stripHeight, showEditor && editor!.CanResizeEditor);
+
+        // Where it was: first for the scale of the monitor it opens on, then again at its size (onto the screen)
+        if (place != null) window.SetClientPosition(place.X, place.Y);
 
         scale = window.Scale;
         editorScale = showEditor ? EditorScaleFor(scale) : scale;
@@ -473,6 +483,8 @@ public class StandaloneHost
                 return false;
             }
 
+            SaveMainWindowPlace();
+
             rack?.CloseWindows();
             CloseEditor(); // while their windows still exist
             CloseStrip();
@@ -480,6 +492,8 @@ public class StandaloneHost
             return true;
         };
         window.Closed += WindowLoop.Quit;
+
+        if (place != null) window.SetClientPosition(place.X, place.Y);
 
         using (WindowLoop.StartTimer(TimeSpan.FromSeconds(1 / 60.0), Idle))
         {
@@ -494,12 +508,26 @@ public class StandaloneHost
             }
             finally
             {
+                // Quit after the question about unsaved changes: the window is still there
+                SaveMainWindowPlace();
+
                 rack?.CloseWindows();
                 CloseEditor();
                 CloseStrip();
                 window.Dispose();
             }
         }
+    }
+
+    // The host of several plugins opens its window where it was, with the plugin list at its size. Not once the window
+    // is gone (closed by its close button: saved then).
+    void SaveMainWindowPlace()
+    {
+        if ((rack == null) || (window == null) || (window.Handle == 0) || (editor == null)) return;
+
+        var (x, y) = window.ClientPosition;
+
+        rack.SaveMainWindowPlace(new MainWindowPlace(x, y, editor.EditorWidth, editor.EditorHeight));
     }
 
     // Plugins loaded while it runs: those given, or else the last session. Sessions are in the save folder, if it's given.
@@ -509,8 +537,6 @@ public class StandaloneHost
     void OpenStartupPlugins()
     {
         if (rack == null) return;
-
-        if (SaveFolder != defaultSaveFolder) rack.UseFolder(SaveFolder);
 
         rack.SessionChanged = () => window!.SetTitle(rack.SessionName != null ? $"{rack.SessionName} - {name}" : name);
 

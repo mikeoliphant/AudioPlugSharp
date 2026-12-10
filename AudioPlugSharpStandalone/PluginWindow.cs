@@ -1,11 +1,12 @@
-using AudioPlugSharp;
+﻿using AudioPlugSharp;
 using UILayout.Windowing;
 
 namespace AudioPlugSharpStandalone;
 
 /// <summary>
-/// A plugin's editor in a window of its own, when the host runs several. Closing it (or <see cref="Close"/>) closes only
-/// the editor, as in a DAW: the plugin runs on, and <see cref="Open"/> shows its editor again. Used on the UI thread.
+/// A plugin's editor in a window of its own, when the host runs several. Not owned by the main window: an owned window
+/// stays above its owner, so a maximized or fullscreen editor would hide the plugin list for good. Closing it (or <see cref="Close"/>) closes only the editor, as in a DAW: the plugin runs on, and
+/// <see cref="Open"/> shows its editor again, where it was. Used on the UI thread.
 /// </summary>
 internal class PluginWindow
 {
@@ -21,6 +22,16 @@ internal class PluginWindow
     double editorScale = 1;
     bool fullscreenKeyDown;
 
+    // Where the window was when it closed, or is to open (from a session)
+    WindowPosition? position;
+
+    // Focus order across the plugins' windows
+    static long focusCount;
+
+    /// <summary>When the window last had the focus, as a count across the plugins' windows (0: never): the one last
+    /// focused is on top of the others.</summary>
+    public long LastFocused { get; private set; }
+
     public PluginWindow(PluginInstance instance)
     {
         this.instance = instance;
@@ -32,6 +43,27 @@ internal class PluginWindow
     }
 
     public bool IsOpen => window != null;
+
+    /// <summary>Where the window is, or was when it closed, or is to open (null: where the system puts it).</summary>
+    public WindowPosition? Position
+    {
+        get => (window != null) ? CurrentPosition() : position;
+
+        set
+        {
+            position = value;
+
+            if ((window != null) && (value != null))
+                window.SetClientPosition(value.X, value.Y);
+        }
+    }
+
+    WindowPosition CurrentPosition()
+    {
+        var (x, y) = window!.ClientPosition;
+
+        return new WindowPosition(x, y);
+    }
 
     /// <summary>Opens the editor's window, or brings it up if it's open. Does nothing for a plugin without an editor.</summary>
     public void Open()
@@ -48,10 +80,14 @@ internal class PluginWindow
 
         if (editor == null) return;
 
-        window = NativeWindow.CreateTopLevel(instance.Plugin.PluginName, (int)editor.EditorWidth, (int)editor.EditorHeight, editor.CanResizeEditor);
+        window = NativeWindow.CreateTopLevel(instance.Plugin.PluginName, (int)editor.EditorWidth, (int)editor.EditorHeight,
+            editor.CanResizeEditor);
 
         try
         {
+            // Placed first, for the scale of the monitor it opens on
+            PlaceWindow();
+
             editorScale = EditorScaleFor(window.Scale);
 
             SizeWindow();
@@ -84,8 +120,19 @@ internal class PluginWindow
 
         window.Closed += () => window = editorWindow = null;
 
+        // Again at its size: onto the screen
+        PlaceWindow();
+
         window.Show();
         editorWindow.Focus();
+
+        LastFocused = ++focusCount; // on top, even if the focus is elsewhere (another application's)
+    }
+
+    void PlaceWindow()
+    {
+        if (position != null)
+            window!.SetClientPosition(position.X, position.Y);
     }
 
     public void Close()
@@ -130,6 +177,9 @@ internal class PluginWindow
     {
         if (editorWindow == null) return;
 
+        // To open there again
+        position = CurrentPosition();
+
         editorWindow.SetFullscreen(false);
         editorWindow.SetCursorVisible(true);
         editor!.CloseEditor();
@@ -152,6 +202,9 @@ internal class PluginWindow
     bool EditorInput(in WindowInputEvent e)
     {
         if (editorWindow == null) return false;
+
+        if (e.Type == WindowInputEventType.FocusGained)
+            LastFocused = ++focusCount;
 
         var inputEvent = new EditorInputEvent
         {
