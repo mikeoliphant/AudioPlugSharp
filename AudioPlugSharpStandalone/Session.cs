@@ -6,19 +6,26 @@ namespace AudioPlugSharpStandalone;
 /// <summary>Where a window's client area's top left is on the screen (pixels).</summary>
 internal record WindowPosition(int X, int Y);
 
+/// <summary>An editor's size (units).</summary>
+internal record EditorSize(uint Width, uint Height);
+
 /// <summary>
 /// A plugin in a session: where it is, its state, whether its editor is open, where the editor's window was (null if
-/// it was never open), and its window's layer among the session's open editors (a higher one is above). The editor's
-/// size is the plugin's, in its state.
+/// it was never open), its window's layer among the session's open editors (a higher one is above), and whether the
+/// window was maximized, with the editor's size to restore it to. Otherwise the editor's size is the plugin's, in its
+/// state.
 /// </summary>
 internal record SessionPlugin(string Path, byte[]? State, bool EditorOpen, WindowPosition? EditorPosition = null,
-    int EditorLayer = 0);
+    int EditorLayer = 0, bool EditorMaximized = false, EditorSize? EditorRestoredSize = null);
 
 /// <summary>The plugins of a host that runs several, as saved.</summary>
 internal record Session(IReadOnlyList<SessionPlugin> Plugins);
 
-/// <summary>The main window as it was: where its client area was (pixels), and the plugin list's size (units).</summary>
-internal record MainWindowPlace(int X, int Y, uint Width, uint Height);
+/// <summary>
+/// The main window as it was: where its client area was (pixels), the plugin list's size (units), and whether it was
+/// maximized (the position and size are then the ones it's restored to).
+/// </summary>
+internal record MainWindowPlace(int X, int Y, uint Width, uint Height, bool Maximized = false);
 
 /// <summary>What the host of several plugins remembers between runs, whatever the session
 /// (<c>MultiHostSettings.json</c>).</summary>

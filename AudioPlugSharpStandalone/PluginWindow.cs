@@ -22,8 +22,12 @@ internal class PluginWindow
     double editorScale = 1;
     bool fullscreenKeyDown;
 
-    // Where the window was when it closed, or is to open (from a session)
+    // Where the window was when it closed, or is to open (from a session), and whether it was maximized then
     WindowPosition? position;
+    bool maximized;
+
+    // The editor's size while the window was last neither maximized nor minimized
+    EditorSize? normalSize;
 
     // Focus order across the plugins' windows
     static long focusCount;
@@ -58,6 +62,22 @@ internal class PluginWindow
         }
     }
 
+    /// <summary>Whether the window is maximized, or was when it closed. Set, it opens maximized (at the next
+    /// <see cref="Open"/>).</summary>
+    public bool Maximized
+    {
+        get => (window != null) ? (window.State == WindowState.Maximized) : maximized;
+        set => maximized = value;
+    }
+
+    /// <summary>While the window is maximized (or was when it closed), the editor's size it's restored to; otherwise
+    /// null. Set with <see cref="Maximized"/>.</summary>
+    public EditorSize? RestoredSize
+    {
+        get => Maximized ? normalSize : null;
+        set => normalSize = value;
+    }
+
     WindowPosition CurrentPosition()
     {
         var (x, y) = window!.ClientPosition;
@@ -70,8 +90,7 @@ internal class PluginWindow
     {
         if (window != null)
         {
-            window.Show();
-            editorWindow!.Focus();
+            editorWindow!.Activate(); // restored if it's minimized
 
             return;
         }
@@ -79,6 +98,10 @@ internal class PluginWindow
         editor ??= instance.CreateEditor(GeneratedEditorMinWidth);
 
         if (editor == null) return;
+
+        // Maximized: the plugin's state has the maximized size, and the window opens at the one it's restored to
+        if (maximized && (normalSize != null))
+            editor.SetEditorSize(normalSize.Width, normalSize.Height);
 
         window = NativeWindow.CreateTopLevel(instance.Plugin.PluginName, (int)editor.EditorWidth, (int)editor.EditorHeight,
             editor.CanResizeEditor);
@@ -122,6 +145,11 @@ internal class PluginWindow
 
         // Again at its size: onto the screen
         PlaceWindow();
+
+        normalSize = new EditorSize(editor.EditorWidth, editor.EditorHeight);
+
+        if (maximized)
+            window.SetState(WindowState.Maximized);
 
         window.Show();
         editorWindow.Focus();
@@ -177,8 +205,9 @@ internal class PluginWindow
     {
         if (editorWindow == null) return;
 
-        // To open there again
+        // To open there again, and so
         position = CurrentPosition();
+        maximized = window!.State == WindowState.Maximized;
 
         editorWindow.SetFullscreen(false);
         editorWindow.SetCursorVisible(true);
@@ -268,6 +297,9 @@ internal class PluginWindow
         bool took = editor.SetEditorSize(units, unitsHigh);
 
         instance.EditorSizeChanged(editor);
+
+        if (window?.State == WindowState.Normal)
+            normalSize = new EditorSize(editor.EditorWidth, editor.EditorHeight);
 
         if (!took && !editorWindow.IsFullscreen)
             SizeWindow(); // the size it took instead

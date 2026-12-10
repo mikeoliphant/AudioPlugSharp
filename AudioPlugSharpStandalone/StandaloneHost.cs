@@ -495,6 +495,10 @@ public class StandaloneHost
 
         if (place != null) window.SetClientPosition(place.X, place.Y);
 
+        if (place?.Maximized == true) window.SetState(WindowState.Maximized);
+
+        if (editor != null) normalListSize = (editor.EditorWidth, editor.EditorHeight);
+
         using (WindowLoop.StartTimer(TimeSpan.FromSeconds(1 / 60.0), Idle))
         {
             window.Show();
@@ -527,8 +531,16 @@ public class StandaloneHost
 
         var (x, y) = window.ClientPosition;
 
-        rack.SaveMainWindowPlace(new MainWindowPlace(x, y, editor.EditorWidth, editor.EditorHeight));
+        WindowState state = window.State;
+
+        // Maximized or minimized: the size it's restored to
+        var (width, height) = (state == WindowState.Normal) ? (editor.EditorWidth, editor.EditorHeight) : normalListSize;
+
+        rack.SaveMainWindowPlace(new MainWindowPlace(x, y, width, height, state == WindowState.Maximized));
     }
+
+    // The plugin list's size while the window was last neither maximized nor minimized
+    (uint Width, uint Height) normalListSize;
 
     // Plugins loaded while it runs: those given, or else the last session. Sessions are in the save folder, if it's given.
     // They load at an idle, once the loop runs and the device's startup is done: their editors' windows (and GL contexts)
@@ -887,6 +899,8 @@ public class StandaloneHost
         bool took = editor.SetEditorSize(units, unitsHigh);
 
         instance?.EditorSizeChanged(editor);
+
+        if (window!.State == WindowState.Normal) normalListSize = (editor.EditorWidth, editor.EditorHeight);
 
         if (!took && !editorWindow!.IsFullscreen)
             SizeWindowToContent(); // the size it took instead

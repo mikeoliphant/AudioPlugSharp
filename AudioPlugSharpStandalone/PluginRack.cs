@@ -23,6 +23,8 @@ internal class PluginRack
         public bool EditorOpen { get; init; }
         public WindowPosition? EditorPosition { get; init; }
         public int EditorLayer { get; init; }
+        public bool EditorMaximized { get; init; }
+        public EditorSize? EditorRestoredSize { get; init; }
 
         public string Name => Instance?.Plugin.PluginName ?? $"{System.IO.Path.GetFileNameWithoutExtension(Path)} (not loaded)";
     }
@@ -287,6 +289,8 @@ internal class PluginRack
                 Slot slot = Add(Locate(plugin.Path), plugin.State);
 
                 slot.Window!.Position = plugin.EditorPosition;
+                slot.Window.Maximized = plugin.EditorMaximized;
+                slot.Window.RestoredSize = plugin.EditorRestoredSize;
 
                 if (plugin.EditorOpen) load.Editors.Add((slot, plugin.EditorLayer));
             }
@@ -298,6 +302,8 @@ internal class PluginRack
                     EditorOpen = plugin.EditorOpen,
                     EditorPosition = plugin.EditorPosition,
                     EditorLayer = plugin.EditorLayer,
+                    EditorMaximized = plugin.EditorMaximized,
+                    EditorRestoredSize = plugin.EditorRestoredSize,
                 });
                 version++;
 
@@ -395,7 +401,8 @@ internal class PluginRack
     static SessionPlugin Saved(Slot slot, int layer)
     {
         if (slot.Instance == null)
-            return new SessionPlugin(slot.Path, slot.State, slot.EditorOpen, slot.EditorPosition, slot.EditorLayer);
+            return new SessionPlugin(slot.Path, slot.State, slot.EditorOpen, slot.EditorPosition, slot.EditorLayer,
+                slot.EditorMaximized, slot.EditorRestoredSize);
 
         // A plugin that can't give its state keeps the one it had
         try
@@ -407,7 +414,10 @@ internal class PluginRack
             Logger.Log($"{slot.Name}: could not get the state: {e}");
         }
 
-        return new SessionPlugin(slot.Path, slot.State, slot.Window!.IsOpen, slot.Window.Position, Math.Max(layer, 0));
+        PluginWindow window = slot.Window!;
+
+        return new SessionPlugin(slot.Path, slot.State, window.IsOpen, window.Position, Math.Max(layer, 0), window.Maximized,
+            window.RestoredSize);
     }
 
     void UseSession(string? name)
