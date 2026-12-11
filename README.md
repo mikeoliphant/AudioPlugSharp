@@ -29,7 +29,7 @@ Add the **AudioPlugSharpBridge** package to your plugin project (it brings in Au
 - **clap/MyPlugin** - copy this folder to your CLAP plugin folder (**C:\Program Files\Common Files\CLAP** on Windows, **~/.clap** on Linux)
 - **vst3/MyPlugin.vst3** - copy this to your VST3 plugin folder (**C:\Program Files\Common Files\VST3** on Windows, **~/.vst3** on Linux)
 
-The plugin is created for the platform you build on. To create Linux plugins on Windows (or the other way around), add for example **-p:AudioPlugSharpBridgeRuntimeIdentifier=linux-x64** (or **linux-arm64**, **win-x64**) to your build.
+The bundle uses your project's `RuntimeIdentifier` if set; otherwise, it uses the build machine's OS and architecture. To override both defaults, pass a bridge runtime identifier when building, for example `dotnet build -p:AudioPlugSharpBridgeRuntimeIdentifier=linux-x64` to create a Linux x64 bundle on Windows.
 
 ## Plugin ID
 Set **PluginID** in your plugin's constructor to a unique name such as **com.mycompany.myplugin**. DAW projects find your plugin by it, so never change it once you have released the plugin.
