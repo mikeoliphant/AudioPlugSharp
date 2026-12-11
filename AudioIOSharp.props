@@ -1,0 +1,21 @@
+<Project>
+
+	<!--
+		Where AudioIOSharp comes from, for the standalone, as UILayout.props does for UILayout:
+
+		- by default, its NuGet packages at AudioIOSharpVersion (AudioIOSharp.UILayout, which brings AudioIOSharp);
+		- from a checkout when AudioIOSharpDir is set: its projects are referenced instead, for working on AudioIOSharp
+		  and AudioPlugSharp together. The Dependencies/AudioIOSharp submodule is one
+		  (-p:AudioIOSharpDir=Dependencies/AudioIOSharp/ on a command line, or in a Directory.Build.props). A relative
+		  path is from this folder (the repository's root).
+
+		Its UILayout follows UILayoutDir (UILayout.props): set both for checkouts of both.
+	-->
+	<PropertyGroup>
+		<AudioIOSharpVersion>0.2.0</AudioIOSharpVersion>
+		<AudioIOSharpFromSource>false</AudioIOSharpFromSource>
+		<AudioIOSharpFromSource Condition="'$(AudioIOSharpDir)' != ''">true</AudioIOSharpFromSource>
+		<AudioIOSharpProjectDir Condition="$(AudioIOSharpFromSource)">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '$(AudioIOSharpDir)'))</AudioIOSharpProjectDir>
+	</PropertyGroup>
+
+</Project>

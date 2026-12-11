@@ -41,24 +41,13 @@ namespace MidiExample
 
         public override void HandleNoteOn(int channel, int noteNumber, float velocity, int sampleOffset)
         {
-            Logger.Log("Note on: " + noteNumber + " velocity: " + velocity.ToString() + " offset: " + sampleOffset);
-
             freq = Math.Pow(2, (noteNumber - 49) / 12.0) * 440;
             desiredNoteVolume = velocity * 0.5f;
         }
 
         public override void HandleNoteOff(int channel, int noteNumber, float velocity, int sampleOffset)
         {
-            Logger.Log("Note off: " + noteNumber + " offset: " + sampleOffset);
-
             desiredNoteVolume = 0;
-        }
-
-        public override void HandleParameterChange(AudioPluginParameter parameter, double newNormalizedValue, int sampleOffset)
-        {
-            Logger.Log("Param change: " + parameter.Name + " val: " + parameter.ProcessValue + " offset: " + sampleOffset);
-
-            base.HandleParameterChange(parameter, newNormalizedValue, sampleOffset);
         }
 
         double noteVolume = 0;
@@ -82,10 +71,6 @@ namespace MidiExample
             {
                 // Trigger any events at our current sample, and find out how many samples we have until there are more events
                 nextSample = Host.ProcessEvents();
-
-                Logger.Log("Process from " + currentSample + " to " + (nextSample - 1));
-
-                Logger.Log("Current freq: " + freq + " volume: " + desiredNoteVolume);
 
                 bool needGainUpdate = gainParameter.NeedInterpolationUpdate;
 

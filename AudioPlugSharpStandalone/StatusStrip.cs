@@ -1,15 +1,11 @@
 using AudioIOSharp;
+using AudioIOSharp.UILayout;
 using AudioPlugSharp;
-using AudioPlugSharpUILayout;
 using UILayout.Windowing;
 using Microsoft.Xna.Framework;
 using UILayout;
 
 namespace AudioPlugSharpStandalone;
-
-/// <summary>One thing the status strip shows. A warning is drawn in amber. With a short text, it's cut toward that before
-/// other items lose any room.</summary>
-public readonly record struct StatusItem(string Text, bool Warning = false, string? ShortText = null, string? ToolTip = null);
 
 /// <summary>
 /// The strip along the bottom of the standalone's window: the audio device and how it's running, and an Audio button at
@@ -27,9 +23,6 @@ public class StatusStrip : IDisposable
     static readonly UIColor Background = new(36, 38, 44), TextColor = new(196, 200, 208), WarningColor = new(255, 180, 60);
     const float Spacing = 18, Margin = 8;
 
-    // The device's name is cut toward this many characters when the strip's items don't all fit.
-    const int MaxDeviceLength = 10;
-
     // The Audio button's room above and below it in the strip.
     const int ButtonInset = 3;
     const int DividerHeight = 1;
@@ -41,7 +34,7 @@ public class StatusStrip : IDisposable
     readonly AudioSettingsPanel? panel;
     readonly TextButton? audioButton;
     readonly UIElement? divider;
-    IReadOnlyList<StatusItem> items = [];
+    IReadOnlyList<AudioStatusItem> items = [];
     int panelHeight;
     readonly int minPanelHeight;
     readonly float rowMarginForButton;
@@ -320,7 +313,7 @@ public class StatusStrip : IDisposable
     }
 
     /// <summary>What to show, most important first.</summary>
-    public void Show(IReadOnlyList<StatusItem> newItems)
+    public void Show(IReadOnlyList<AudioStatusItem> newItems)
     {
         if (newItems.SequenceEqual(items)) return;
 
@@ -336,7 +329,7 @@ public class StatusStrip : IDisposable
 
         for (int i = 0; i < items.Count; i++)
         {
-            StatusItem item = items[i];
+            AudioStatusItem item = items[i];
             var itemText = (StatusText)row.Children[i];
 
             itemText.Text = item.Text;
@@ -462,68 +455,21 @@ public class StatusStrip : IDisposable
         window.Dispose();
     }
 
-    /// <summary>Whether the configured device isn't the one running: it was unavailable, or it stopped, and the engine
-    /// went to the internal clock (the warning <see cref="Describe"/> puts first).</summary>
-    public static bool HasDeviceWarning(AudioState state) =>
-        state.Fallback || ((state.Driver == ClockDriver.Name) && (state.Error != null));
-
     /// <summary>
-    /// The audio engine's state as status items, most important first: a warning when the configured device isn't the
-    /// one running (the reason is its tooltip), or the device, its rate and buffer size (with its latency); the plugin's
-    /// load (percent of each block's time; NaN if not known yet) and dropouts.
+    /// The audio engine's state as status items, most important first: AudioIOSharp's (<see cref="AudioStatus.Describe"/>:
+    /// a warning when the configured device isn't the one running, or the device, its rate and buffer size), then the
+    /// plugin's load (percent of each block's time; NaN if not known yet) and dropouts.
     /// </summary>
-    public static List<StatusItem> Describe(AudioState state, double loadPercent, long dropouts)
+    public static List<AudioStatusItem> Describe(AudioState state, double loadPercent, long dropouts)
     {
-        var result = new List<StatusItem>();
-        bool onClock = state.Driver == ClockDriver.Name;
-
-        if (state.Fallback)
-            result.Add(new StatusItem("Device unavailable", Warning: true, ToolTip: state.Error));
-        else if (onClock && state.Error != null)
-            result.Add(new StatusItem("Device stopped", Warning: true, ToolTip: state.Error));
-
-        if (onClock)
-        {
-            if (!state.Fallback && state.Error == null) result.Add(new StatusItem("No audio device"));
-        }
-        else
-        {
-            result.Add(DeviceItem(state.Driver, state.Device));
-        }
-
-        double rate = state.Format?.SampleRate ?? 0;
-
-        // The internal clock's aren't a device's
-        if (!onClock && rate > 0)
-        {
-            result.Add(new StatusItem($"{rate / 1000:0.#} kHz"));
-
-            if (state.BufferSize > 0)
-            {
-                // The latency: input and output, if the device reports it
-                int latency = state.InputLatency + state.OutputLatency;
-                string ms = latency > 0 ? $" ({latency / rate * 1000:0.0} ms)" : "";
-
-                result.Add(new StatusItem($"{state.BufferSize} samples{ms}"));
-            }
-        }
+        List<AudioStatusItem> result = AudioStatus.Describe(state);
 
         if (state.Running && !double.IsNaN(loadPercent))
-            result.Add(new StatusItem($"Load {loadPercent:0}%", Warning: loadPercent >= 80));
+            result.Add(new AudioStatusItem($"Load {loadPercent:0}%", Warning: loadPercent >= 80));
         if (dropouts > 0)
-            result.Add(new StatusItem(dropouts == 1 ? "1 dropout" : $"{dropouts} dropouts", Warning: true));
+            result.Add(new AudioStatusItem(dropouts == 1 ? "1 dropout" : $"{dropouts} dropouts", Warning: true));
 
         return result;
-    }
-
-    static StatusItem DeviceItem(string driver, string? device)
-    {
-        if (device == null)
-            return new StatusItem(driver);
-
-        string? shortText = device.Length > MaxDeviceLength ? $"{driver}: {device[..MaxDeviceLength].TrimEnd()}..." : null;
-
-        return new StatusItem($"{driver}: {device}", ShortText: shortText);
     }
 }
 

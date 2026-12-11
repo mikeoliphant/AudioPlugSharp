@@ -34,6 +34,9 @@ internal class PluginInstance : IStandaloneHost, IDisposable
     /// <summary>Whether the plugin takes MIDI input (IAudioPluginProcessor.HasMidiInput), read once it's initialized.</summary>
     public bool HasMidiInput { get; private set; }
 
+    /// <summary>Whether the plugin takes audio in: it has an input channel. Read once it's initialized.</summary>
+    public bool HasAudioInput => (processor.InputPorts ?? []).Any(port => port.NumChannels > 0);
+
     public bool IsProcessing => processing;
 
     /// <summary>What the plugin allocated on the audio thread since <see cref="ResetAllocatedBytes"/>.</summary>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AudioIOSharp;
+using AudioIOSharp.UILayout;
 using AudioPlugSharp;
 using UILayout.Windowing;
 
@@ -151,12 +152,6 @@ public class StandaloneHost
         engine = new AudioEngine(StartupConfig(settings), AudioEngine.PlatformDrivers(name), LastConfigFor);
         engine.Log += (level, message) => Logger.Log($"Audio: {message}");
         engine.StateChanged += () => audioStateChanged = true; // shown in the status strip, on the UI thread
-        // The engine went back to no device after the device failed: that's the configuration from now on.
-        engine.ConfigChanged += config =>
-        {
-            settings.Remember(config);
-            settings.Save(SaveFolder);
-        };
         var client = mainClient = new Client(this);
         try
         {
@@ -181,7 +176,7 @@ public class StandaloneHost
             if (mixer.Stop())
                 ReportProcessing();
             SaveState();
-            settings.Save(SaveFolder);
+            settings.SaveIn(SaveFolder);
             instance?.Dispose();
             rack?.Dispose();
             mixer.Dispose();
@@ -225,7 +220,7 @@ public class StandaloneHost
         }
     }
 
-    AudioSettings settings = new();
+    StandaloneAudioSettings settings = new();
     IAudioClient? mainClient;
 
     // Opening the device at startup, until it's done.
@@ -243,7 +238,7 @@ public class StandaloneHost
             startup.GetAwaiter().GetResult();
 
             settings.Remember(engine!.Config);
-            settings.Save(SaveFolder);
+            settings.SaveIn(SaveFolder);
         }
         catch (Exception e)
         {
@@ -254,9 +249,14 @@ public class StandaloneHost
     }
 
     // The saved configuration, with this run's choices on top. Another driver starts from what was last used with it.
-    AudioConfig StartupConfig(AudioSettings settings)
+    AudioConfig StartupConfig(StandaloneAudioSettings settings)
     {
         AudioConfig c = settings.Config;
+
+        // Nothing chosen yet, here or globally: the platform's usual device (WASAPI's Default on Windows), with an input
+        // only for a plugin that takes audio in (the multi-plugin host has none yet).
+        if (!StandaloneAudioSettings.Exists(SaveFolder) && !StandaloneAudioSettings.Exists(GlobalSettingsFolder, StandaloneAudioSettings.GlobalFileName))
+            c = AudioEngine.DefaultConfig(inputs: instance?.HasAudioInput ?? false);
         if (AudioDriver != null && !string.Equals(AudioDriver, c.Driver, StringComparison.OrdinalIgnoreCase))
             c = settings.For(AudioDriver) is AudioConfig last ? last with { Driver = AudioDriver } : new AudioConfig { Driver = AudioDriver };
         return WithoutUnusedMidi(c with
@@ -436,8 +436,15 @@ public class StandaloneHost
         try
         {
             strip = new StatusStrip(window, EditorPixels(height), window.ClientWidth, Pixels(stripHeight), scale,
-                s => new AudioSettingsPanel(engine!, mainClient!, AudioConfigApplied, () => s.SetOpen(false), HasMidiInput,
-                    LoadGlobalAudioConfig, SaveGlobalAudioConfig));
+                s => new AudioSettingsPanel(engine!, mainClient!, new AudioSettingsPanelOptions
+                {
+                    ShowMidiInputs = HasMidiInput,
+                    Applied = AudioConfigApplied,
+                    Close = () => s.SetOpen(false),
+                    LoadGlobal = LoadGlobalAudioConfig,
+                    SaveGlobal = SaveGlobalAudioConfig,
+                    Log = message => Logger.Log(message),
+                }));
 
             strip.Clicked += () =>
             {
@@ -586,7 +593,7 @@ public class StandaloneHost
     // The strip's height in the main window: none while it's out of it, or hidden.
     int StripPixels => (strip != null) && !stripDetached && strip.IsShown ? Pixels(strip.TotalHeight) : 0;
 
-    // The configured audio device isn't the one running (StatusStrip.HasDeviceWarning).
+    // The configured audio device isn't the one running (AudioStatus.HasDeviceWarning).
     bool deviceWarning;
 
     // Whether the strip shows in the main window: always, or for an app that hides it (WhenNeeded), while it has a
@@ -618,7 +625,7 @@ public class StandaloneHost
     void AudioConfigApplied(AudioConfig config)
     {
         settings.Remember(config);
-        settings.Save(SaveFolder);
+        settings.SaveIn(SaveFolder);
     }
 
     // The global audio settings are in the user's AudioPlugSharp folder, shared by every standalone host; with a save folder
@@ -627,14 +634,14 @@ public class StandaloneHost
 
     // The host's own audio settings; without any yet, the global ones (not their settings window's place, which is the
     // host's).
-    AudioSettings LoadAudioSettings()
+    StandaloneAudioSettings LoadAudioSettings()
     {
-        if (AudioSettings.Exists(SaveFolder) || !AudioSettings.Exists(GlobalSettingsFolder, AudioSettings.GlobalFileName))
-            return AudioSettings.Load(SaveFolder);
+        if (StandaloneAudioSettings.Exists(SaveFolder) || !StandaloneAudioSettings.Exists(GlobalSettingsFolder, StandaloneAudioSettings.GlobalFileName))
+            return StandaloneAudioSettings.LoadFrom(SaveFolder);
 
         Logger.Log("Audio: no settings of its own yet, so starting from the global ones");
 
-        AudioSettings global = AudioSettings.Load(GlobalSettingsFolder, AudioSettings.GlobalFileName);
+        StandaloneAudioSettings global = StandaloneAudioSettings.LoadFrom(GlobalSettingsFolder, StandaloneAudioSettings.GlobalFileName);
 
         global.SettingsWindow = null;
 
@@ -643,22 +650,22 @@ public class StandaloneHost
 
     AudioConfig? LoadGlobalAudioConfig()
     {
-        if (!AudioSettings.Exists(GlobalSettingsFolder, AudioSettings.GlobalFileName)) return null;
+        if (!StandaloneAudioSettings.Exists(GlobalSettingsFolder, StandaloneAudioSettings.GlobalFileName)) return null;
 
-        return AudioSettings.Load(GlobalSettingsFolder, AudioSettings.GlobalFileName).Config;
+        return StandaloneAudioSettings.LoadFrom(GlobalSettingsFolder, StandaloneAudioSettings.GlobalFileName).Config;
     }
 
     // A host without MIDI saves no MIDI inputs: the global ones stay as they were.
     bool SaveGlobalAudioConfig(AudioConfig config)
     {
-        AudioSettings global = AudioSettings.Load(GlobalSettingsFolder, AudioSettings.GlobalFileName);
+        StandaloneAudioSettings global = StandaloneAudioSettings.LoadFrom(GlobalSettingsFolder, StandaloneAudioSettings.GlobalFileName);
 
         if (!HasMidiInput) config = config with { MidiInputs = global.For(config.Driver)?.MidiInputs };
 
         global.Remember(config);
         global.SettingsWindow = null;
 
-        return global.Save(GlobalSettingsFolder, AudioSettings.GlobalFileName);
+        return global.SaveIn(GlobalSettingsFolder, StandaloneAudioSettings.GlobalFileName);
     }
 
     bool PanelOpen => strip?.IsOpen == true;
@@ -980,8 +987,11 @@ public class StandaloneHost
             audioState = engine.State;
             changed = true;
 
+            // An open settings panel follows MIDI inputs coming and going
+            strip.Panel?.AudioStateChanged(audioState);
+
             // A device warning shows the strip even when it's hidden (WhenNeeded)
-            deviceWarning = StatusStrip.HasDeviceWarning(audioState);
+            deviceWarning = AudioStatus.HasDeviceWarning(audioState);
 
             UpdateStripShown();
         }

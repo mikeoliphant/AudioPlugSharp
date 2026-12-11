@@ -3,7 +3,8 @@
   <!--
     Runs an AudioPlugSharp plugin as an application. StandaloneHost owns the plugin (a PluginInstance, the IAudioHost
     it sees) and its window, and drives its editor as the DAW adapters do. Managed only. Audio through AudioIOSharp
-    (its NuGet package): ASIO, ALSA, JACK, or its internal clock when there's no device. The status strip below the
+    (ASIO, WASAPI, ALSA, JACK, or its internal clock when there's no device), and its settings panel from
+    AudioIOSharp.UILayout. The status strip below the
     editor is a UILayout layout of the host's own (UILayout's packages, or a checkout: UILayout.props): a plugin's
     UILayout is a separate copy, in the plugin's load context.
 
@@ -27,6 +28,7 @@
 
   <Import Project="..\Package.props" />
   <Import Project="..\UILayout.props" />
+  <Import Project="..\AudioIOSharp.props" />
 
   <!--
     The package: the standalone as a library for applications (lib/), and build/AudioPlugSharpStandalone.targets,
@@ -56,7 +58,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AudioPlugSharp\AudioPlugSharp.csproj" />
-    <!-- The audio controls (LevelMeter). Plugins load their own copy in their own context. -->
+    <!-- The rack's editor (AudioPluginUILayout). Plugins load their own copy in their own context. -->
     <ProjectReference Include="..\AudioPlugSharpUILayout\AudioPlugSharpUILayout.csproj" />
   </ItemGroup>
 
@@ -69,8 +71,14 @@
     <PackageReference Include="UILayout.MonoGame" Version="$(UILayoutVersion)" />
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="AudioIOSharp" Version="0.1.1" />
+  <!-- AudioIOSharp.UILayout (the audio settings panel; it brings AudioIOSharp): its package, or a checkout's project
+       (AudioIOSharp.props). -->
+  <ItemGroup Condition="$(AudioIOSharpFromSource)">
+    <ProjectReference Include="$(AudioIOSharpProjectDir)AudioIOSharp.UILayout\AudioIOSharp.UILayout.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="!$(AudioIOSharpFromSource)">
+    <PackageReference Include="AudioIOSharp.UILayout" Version="$(AudioIOSharpVersion)" />
   </ItemGroup>
 
 </Project>
