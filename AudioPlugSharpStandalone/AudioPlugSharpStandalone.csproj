@@ -56,7 +56,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AudioPlugSharp\AudioPlugSharp.csproj" />
-    <!-- The audio controls (LevelMeter, AudioTextures). Plugins load their own copy in their own context. -->
+    <!-- The audio controls (LevelMeter). Plugins load their own copy in their own context. -->
     <ProjectReference Include="..\AudioPlugSharpUILayout\AudioPlugSharpUILayout.csproj" />
   </ItemGroup>
 

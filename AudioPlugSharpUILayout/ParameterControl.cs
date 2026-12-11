@@ -6,7 +6,7 @@ namespace AudioPlugSharpUILayout;
 
 /// <summary>
 /// A parameter's control as a plugin editor shows it: the parameter's name above a value control (<see cref="Knob"/>,
-/// <see cref="ValueSlider"/>, <see cref="LampSwitch"/>, <see cref="ChoiceDropDown"/>, or any
+/// <see cref="Slider"/>, <see cref="ToggleSwitch"/>, <see cref="ChoiceDropDown"/>, or any
 /// <see cref="IValueControl"/>; a stepped parameter's control snaps to its steps), with its formatted value
 /// popping in up and to the left of the control (over the middle of a slider) while the user changes it (<see cref="ValuePopup"/>). Binds the
 /// control to the parameter: each user edit is one edit gesture (BeginEdit/EndEdit) setting the normalized edit
@@ -34,7 +34,7 @@ public class ParameterControl : VerticalStack
     /// <summary>A slider for the parameter, horizontal (stretched across its row) or vertical.</summary>
     public static ParameterControl Slider(AudioPluginParameter parameter, bool vertical = false)
     {
-        ParameterControl control = new ParameterControl(parameter, new ValueSlider(vertical));
+        ParameterControl control = new ParameterControl(parameter, new Slider(vertical));
 
         if (vertical)
         {
@@ -54,10 +54,10 @@ public class ParameterControl : VerticalStack
     /// </summary>
     public static ParameterControl Switch(AudioPluginParameter parameter)
     {
-        return new ParameterControl(parameter, new LampSwitch())
+        return new ParameterControl(parameter, new ToggleSwitch())
         {
             ShowValuePopup = false,
-            MinControlHeightImage = Layout.Current.GetImage(AudioTextures.KnobBody)
+            MinControlHeightImage = Layout.Current.Theme.KnobBody
         };
     }
 
@@ -73,7 +73,7 @@ public class ParameterControl : VerticalStack
         return new ParameterControl(parameter, new ChoiceDropDown(parameter.ValueNames))
         {
             ShowValuePopup = false,
-            MinControlHeightImage = Layout.Current.GetImage(AudioTextures.KnobBody)
+            MinControlHeightImage = Layout.Current.Theme.KnobBody
         };
     }
 
@@ -165,7 +165,7 @@ public class ParameterControl : VerticalStack
         get { return parameter; }
     }
 
-    /// <summary>The value control (a <see cref="Knob"/>, <see cref="ValueSlider"/>, ...), for example to set its
+    /// <summary>The value control (a <see cref="Knob"/>, <see cref="Slider"/>, ...), for example to set its
     /// colors.</summary>
     public IValueControl Control
     {

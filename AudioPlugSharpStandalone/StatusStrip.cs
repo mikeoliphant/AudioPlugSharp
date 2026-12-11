@@ -76,8 +76,6 @@ public class StatusStrip : IDisposable
             layout = new MonoGameLayout { DisplayScale = (float)scale };
             host.SetLayout(layout);
 
-            AudioTextures.Load();
-
             row = new StatusRow
             {
                 HorizontalAlignment = EHorizontalAlignment.Stretch,

@@ -4,7 +4,7 @@
 		UILayout editors for AudioPlugSharp plugins (AudioPluginUILayout): a UILayout MonoGame (DesktopGL) layout
 		drawn into the editor window the host provides. Cross-platform (Windows, Linux X11).
 		UILayout comes from its NuGet packages, or from a checkout when UILayoutDir is set (UILayout.props). Its package
-		depends on the UILayout.MonoGame package, and takes its images along for plugins' combined sheets.
+		depends on the UILayout.MonoGame package. No images of its own: its controls use UILayout's.
 	-->
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
@@ -15,45 +15,12 @@
 	<Import Project="..\Package.props" />
 	<Import Project="..\UILayout.props" />
 
-	<!--
-		The audio controls' own textures (AudioTextures): sheets and their manifest, rendered in the build from the SVGs
-		in SrcTextures and embedded as AudioPlugSharpUILayout.Textures.*. Names get the "Audio." prefix, so they don't
-		clash with a plugin's own images.
-	-->
-	<PropertyGroup>
-		<ImageSheetName>AudioSheet</ImageSheetName>
-		<ImageSheetResourcePrefix>AudioPlugSharpUILayout.Textures.</ImageSheetResourcePrefix>
-	</PropertyGroup>
-
-	<ItemGroup>
-		<!-- Nine-patches: corners are (size / 2) - 1 pixels, with a straight pixel between each corner's curve and the
-		     2-pixel middle (see UILayout's NinePatchWrapper) -->
-		<ImageSource Include="SrcTextures\MeterBackground.svg" NamePrefix="Audio." ForceWhite="true" NinePatch="true" />
-		<ImageSource Include="SrcTextures\MeterBar.svg" NamePrefix="Audio." ForceWhite="true" NinePatch="true" />
-
-		<!-- Knobs: shadow, body, highlight, ring and pointer the same size, layered and centered (the pointer rotated
-		     about its center) -->
-		<ImageSource Include="SrcTextures\KnobShadow.svg" NamePrefix="Audio." ForceWhite="true" />
-		<ImageSource Include="SrcTextures\KnobBody.svg" NamePrefix="Audio." ForceWhite="true" />
-		<ImageSource Include="SrcTextures\KnobHighlight.svg" NamePrefix="Audio." ForceWhite="true" />
-		<ImageSource Include="SrcTextures\KnobRing.svg" NamePrefix="Audio." ForceWhite="true" />
-		<ImageSource Include="SrcTextures\KnobPointer.svg" NamePrefix="Audio." ForceWhite="true" />
-
-		<!-- Switches: lamps shaded in gray, so the shading is kept (the lamp color tints it) -->
-		<ImageSource Include="SrcTextures\SwitchOn.svg" NamePrefix="Audio." Size="32" />
-		<ImageSource Include="SrcTextures\SwitchOff.svg" NamePrefix="Audio." Size="32" />
-	</ItemGroup>
-
-	<Import Project="$(UILayoutDir)UILayout.ImageSheetProcessor\ImageSheets.targets" Condition="$(UILayoutFromSource)" />
-
 	<ItemGroup Condition="$(UILayoutFromSource)">
 		<ProjectReference Include="$(UILayoutDir)UILayout.MonoGame\UILayout.MonoGame.csproj" />
 	</ItemGroup>
 
-	<!-- The processor only builds this project's sheets: not a dependency of its package -->
 	<ItemGroup Condition="!$(UILayoutFromSource)">
 		<PackageReference Include="UILayout.MonoGame" Version="$(UILayoutVersion)" />
-		<PackageReference Include="UILayout.ImageSheetProcessor" Version="$(UILayoutVersion)" PrivateAssets="all" />
 	</ItemGroup>
 
 	<ItemGroup>

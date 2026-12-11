@@ -104,8 +104,8 @@ namespace AudioPlugSharpUILayout
         }
 
         /// <summary>
-        /// Build the editor's root element. Called on open, after the graphics device, UILayout's default textures and
-        /// <see cref="AudioTextures"/> exist. By default, an editor generated from the parameters (a
+        /// Build the editor's root element. Called on open, after the graphics device and UILayout's default textures
+        /// exist. By default, an editor generated from the parameters (a
         /// <see cref="ParameterPanel"/>, kept up to date each frame), whose size EditorWidth and EditorHeight give.
         /// </summary>
         protected virtual UIElement CreateEditorUI()
@@ -228,8 +228,6 @@ namespace AudioPlugSharpUILayout
                 // DisplayScale: the layout's own Scale stays the plugin's (for example a user zoom setting)
                 layout.DisplayScale = (float)editorScale;
                 host.SetLayout(layout);
-
-                AudioTextures.Load();
 
                 generatedEditor = null;
 

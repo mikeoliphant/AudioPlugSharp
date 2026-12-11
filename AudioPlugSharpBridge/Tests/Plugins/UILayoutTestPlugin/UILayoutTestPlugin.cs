@@ -8,7 +8,7 @@ namespace UILayoutTestPlugin
 {
     /// <summary>
     /// The test hosts' UILayout plugin (ClapTestHost, Vst3TestHost run their detailed editor checks on it): stereo
-    /// gain with a gain slider (AudioPlugSharpUILayout's ParameterControl with a ValueSlider: editor -> host as an edit
+    /// gain with a gain slider (AudioPlugSharpUILayout's ParameterControl with a Slider: editor -> host as an edit
     /// gesture, host -> editor by following the parameter's edit value), an output level meter (AudioPlugSharpUILayout's LevelMeter) fed from the audio thread, and MIDI CC 7
     /// mapped to the gain.
     ///
@@ -206,7 +206,7 @@ namespace UILayoutTestPlugin
             root.Children.Add(header);
 
             // The hosts find the slider by its black track (a row that is mostly black), so its track and fill are black
-            root.Children.Add(slider = new ParameterControl(gain, new ValueSlider
+            root.Children.Add(slider = new ParameterControl(gain, new Slider
             {
                 TrackColor = UIColor.Black,
                 FillColor = UIColor.Black,
