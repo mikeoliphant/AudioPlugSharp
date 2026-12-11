@@ -882,14 +882,24 @@ void test(const Tested& t) {
         e.slot = daw.addSlot(x0(i), kMargin, width, height);
         check(e.open(), "createView + attached (opens the editor)");
     }
-    pump(800, daw, editors);
 
+    // Something other than the slot's gray background was drawn over most of the editor's area.
     const auto renders = [&](const Capture& c, int i) {
         const int area = width * height;
         const int gray = c.countNear(x0(i), kMargin, x0(i) + width, kMargin + height, 128, 128, 128, 3);
         return area - gray > area / 2;
     };
+
+    // At least 800 ms (what the later checks were timed for), then until both editors have drawn, up to 5 s: an
+    // editor's first frame can take longer on a CI machine (WPF's, without a GPU).
+    pump(800, daw, editors);
     Capture first = daw.capture();
+    int drawWait = 800;
+    for (; !(renders(first, 0) && renders(first, 1)) && drawWait < 5000; drawWait += 100) {
+        pump(100, daw, editors);
+        first = daw.capture();
+    }
+    if (drawWait > 800) std::printf("    the editors drew after %d ms\n", drawWait);
     for (int i = 0; i < 2; ++i) check(renders(first, i), "editor renders (window capture)");
     std::string captureName = "vst3-gui-" + t.name + ".bmp";
     for (auto& ch : captureName) if (ch == ' ') ch = '_';
