@@ -424,7 +424,7 @@ private:
         }
     }
 
-    // Any thread.
+    // Any thread. A value changed outside the plugin's edits: by the host, or by a mapped MIDI controller.
     void hostChangedValue(uint32_t index, double value) {
         values_[index].store(value, std::memory_order_relaxed);
         valueDirty_[index].store(true, std::memory_order_release);
@@ -532,6 +532,23 @@ private:
     }
 
     void pushOutputEvents(const aps::ProcessData& d, const clap_output_events_t* out) {
+        // Values the plugin set from mapped MIDI controllers: the plugin owns its values in CLAP, so the host and the
+        // edit value (get_value, the editor) are told, as for a host change. First, at the block's start, so the events
+        // stay in time order after the edits forwarded before processing (also at 0).
+        for (uint32_t i = 0; i < d.num_output_events; ++i) {
+            const auto& e = outEvents_[i];
+            if (e.type != APS_AUDIO_EVENT_TYPE_PARAM_CHANGE || e.index >= params_.size()) continue;
+            hostChangedValue(e.index, e.value);
+            if (!out) continue;
+            clap_event_param_value_t ev{};
+            ev.header = {sizeof(ev), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0};
+            ev.param_id = params_[e.index].id;
+            ev.note_id = -1;
+            ev.port_index = ev.channel = ev.key = -1;
+            ev.value = toClapValue(e.index, e.value);
+            out->try_push(out, &ev.header);
+        }
+
         if (!out) return;
         for (uint32_t i = 0; i < d.num_output_events; ++i) {
             const auto& e = outEvents_[i];

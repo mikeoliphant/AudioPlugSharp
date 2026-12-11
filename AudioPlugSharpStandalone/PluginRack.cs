@@ -550,7 +550,10 @@ internal class PluginRack
         }
 
         foreach (Slot slot in slots)
+        {
+            slot.Instance?.ApplyControllerValues();
             slot.Window?.Idle(secondsElapsed);
+        }
     }
 
     /// <summary>The plugins' editors leave fullscreen.</summary>

@@ -204,14 +204,16 @@ internal class PluginInstance : IStandaloneHost, IDisposable
     bool blockEventsDispatched;
 
     // The block's MIDI, copied from the device's (its span lasts only for the callback, and can't be kept in a field)
-    // for ProcessEvents to dispatch at its offsets; and where in the block ProcessEvents has got to.
+    // and the other plugins', in order, for ProcessEvents to dispatch at its offsets; and where in the block
+    // ProcessEvents has got to.
     const int MaxMidiEvents = 1024;
     readonly MidiEvent[] midi = new MidiEvent[MaxMidiEvents];
     int midiCount, midiNext, eventCursor;
 
-    /// <summary>[audio thread] Runs the plugin on a block. Returns whether it ran: if not (it isn't processing), the
-    /// outputs are silent.</summary>
-    public bool ProcessBlock(in AudioBuffers buffers)
+    /// <summary>[audio thread] Runs the plugin on a block, with the device's MIDI and what the other plugins in
+    /// <paramref name="plugins"/> sent in the block before (<see cref="SentMidi"/>), if it takes MIDI. Returns whether it
+    /// ran: if not (it isn't processing), the outputs are silent.</summary>
+    public bool ProcessBlock(in AudioBuffers buffers, PluginInstance[] plugins)
     {
         int frames = buffers.Frames;
 
@@ -225,8 +227,25 @@ internal class PluginInstance : IStandaloneHost, IDisposable
         CurrentAudioBufferSize = (uint)frames;
         blockEventsDispatched = false;
 
-        midiCount = HasMidiInput ? Math.Min(buffers.Midi.Length, MaxMidiEvents) : 0;
-        buffers.Midi[..midiCount].CopyTo(midi);
+        midiCount = 0;
+
+        if (HasMidiInput)
+        {
+            AddMidi(buffers.Midi, frames);
+
+            int fromDevice = midiCount;
+
+            foreach (PluginInstance from in plugins)
+            {
+                if (from != this)
+                    AddMidi(from.SentMidi, frames);
+            }
+
+            // The device's are in order, and each plugin's
+            if (midiCount > fromDevice)
+                SortByOffset(midi.AsSpan(0, midiCount));
+        }
+
         midiNext = 0;
         eventCursor = 0;
 
@@ -236,9 +255,11 @@ internal class PluginInstance : IStandaloneHost, IDisposable
         try
         {
             long allocated = GC.GetAllocatedBytesForCurrentThread();
+            inBlock = true;
             processor.PreProcess();
             processor.Process();
             processor.PostProcess();
+            inBlock = false;
             allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
             if (allocated > 0)
@@ -253,6 +274,7 @@ internal class PluginInstance : IStandaloneHost, IDisposable
         }
         catch (Exception e)
         {
+            inBlock = false;
             processFailure ??= e; // logged when the host stops; logging here would allocate on every block
             buffers.ClearOutputs();
         }
@@ -323,16 +345,108 @@ internal class PluginInstance : IStandaloneHost, IDisposable
                 break;
             case 0xB0:
                 if (processor.GetParameterByMidiController(e.Data1) is { } mapped)
-                    processor.HandleParameterChange(mapped, e.Data2 / 127.0, offset);
+                {
+                    double value = e.Data2 / 127.0;
+
+                    processor.HandleParameterChange(mapped, value, offset);
+
+                    ControllerChangedValue(mapped.ParameterIndex, value);
+                }
                 break;
         }
     }
 
-    // No MIDI output yet.
-    public void SendNoteOn(int channel, int noteNumber, float velocity, int sampleOffset) { }
-    public void SendNoteOff(int channel, int noteNumber, float velocity, int sampleOffset) { }
-    public void SendCC(int channel, int ccNumber, int ccValue, int sampleOffset) { }
-    public void SendPolyPressure(int channel, int noteNumber, float pressure, int sampleOffset) { }
+    // Adds MIDI to the block's, up to the limit; offsets from another block are kept inside this one
+    void AddMidi(ReadOnlySpan<MidiEvent> events, int frames)
+    {
+        int last = Math.Max(frames - 1, 0);
+
+        foreach (MidiEvent e in events)
+        {
+            if (midiCount == MaxMidiEvents)
+                return;
+
+            midi[midiCount++] = (e.Offset <= last) ? e : new MidiEvent(last, e.Port, e.Status, e.Data1, e.Data2);
+        }
+    }
+
+    // Stable (equal offsets keep their order), and the lists are short and mostly in order already
+    static void SortByOffset(Span<MidiEvent> events)
+    {
+        for (int i = 1; i < events.Length; i++)
+        {
+            MidiEvent e = events[i];
+            int j = i - 1;
+
+            while ((j >= 0) && (events[j].Offset > e.Offset))
+            {
+                events[j + 1] = events[j];
+                j--;
+            }
+
+            events[j + 1] = e;
+        }
+    }
+
+    // ---- MIDI output (IAudioHost.Send*) -------------------------------------------------------------------------
+    //
+    // What the plugin sends during a block goes to the other plugins that take MIDI, in the next block (PluginMixer).
+    // Sent outside a block, or past the limit, it's dropped. There's no MIDI output to devices yet.
+
+    MidiEvent[] midiOut = new MidiEvent[MaxMidiEvents];
+    MidiEvent[] midiSent = new MidiEvent[MaxMidiEvents];
+    int midiOutCount, midiSentCount;
+    volatile bool inBlock;
+    long droppedMidiEvents;
+
+    /// <summary>MIDI events the plugin sent that were dropped: past the limit of a block, or sent outside one.</summary>
+    public long DroppedMidiEvents => Interlocked.Read(ref droppedMidiEvents);
+
+    /// <summary>[audio thread] What the plugin sent in its last block, in order, for the other plugins.</summary>
+    public ReadOnlySpan<MidiEvent> SentMidi => midiSent.AsSpan(0, midiSentCount);
+
+    /// <summary>[audio thread] Makes what the plugin sent in its last block its <see cref="SentMidi"/>. Called for every
+    /// plugin before any of them processes the next block.</summary>
+    public void TakeSentMidi()
+    {
+        (midiOut, midiSent) = (midiSent, midiOut);
+
+        midiSentCount = midiOutCount;
+        midiOutCount = 0;
+
+        SortByOffset(midiSent.AsSpan(0, midiSentCount));
+    }
+
+    // A note on at velocity 0 would be a note off
+    public void SendNoteOn(int channel, int noteNumber, float velocity, int sampleOffset) =>
+        SendMidi(0x90, channel, noteNumber, Math.Max(ToMidiValue(velocity), 1), sampleOffset);
+
+    public void SendNoteOff(int channel, int noteNumber, float velocity, int sampleOffset) =>
+        SendMidi(0x80, channel, noteNumber, ToMidiValue(velocity), sampleOffset);
+
+    public void SendCC(int channel, int ccNumber, int ccValue, int sampleOffset) =>
+        SendMidi(0xB0, channel, ccNumber, ccValue, sampleOffset);
+
+    public void SendPolyPressure(int channel, int noteNumber, float pressure, int sampleOffset) =>
+        SendMidi(0xA0, channel, noteNumber, ToMidiValue(pressure), sampleOffset);
+
+    static int ToMidiValue(float value) => (int)MathF.Round(value * 127);
+
+    // Channels are 0 to 15, as in the DAW adapters
+    void SendMidi(int command, int channel, int data1, int data2, int sampleOffset)
+    {
+        if (!inBlock || (midiOutCount == MaxMidiEvents))
+        {
+            Interlocked.Increment(ref droppedMidiEvents);
+
+            return;
+        }
+
+        int offset = Math.Clamp(sampleOffset, 0, Math.Max((int)CurrentAudioBufferSize - 1, 0));
+        byte status = (byte)(command | (channel & 0x0F));
+
+        midiOut[midiOutCount++] = new MidiEvent(offset, 0, status, (byte)Math.Clamp(data1, 0, 127), (byte)Math.Clamp(data2, 0, 127));
+    }
 
     // ---- parameter edits (editor, any thread) -> processor (audio thread) ---------------------------------------
     //
@@ -350,6 +464,8 @@ internal class PluginInstance : IStandaloneHost, IDisposable
         int count = processor.Parameters?.Count ?? 0;
         pendingValue = new double[count];
         pending = new int[count];
+        controllerValue = new double[count];
+        controllerChanged = new int[count];
     }
 
     public void BeginEdit(int parameter) { }
@@ -376,6 +492,41 @@ internal class PluginInstance : IStandaloneHost, IDisposable
         {
             if (Interlocked.Exchange(ref pending[i], 0) == 0) continue;
             processor.HandleParameterChange(parameters[i], Volatile.Read(ref pendingValue[i]), Math.Max(last, 0));
+        }
+    }
+
+    // ---- values set by mapped MIDI controllers (audio thread) -> edit values (UI thread) ---------------------------
+    //
+    // A controller mapped to a parameter (AudioPluginBase.AddMidiControllerMapping) changes it on the audio thread. The
+    // edit value, which the editor shows, follows at the host's next idle, as a DAW's automation would: set from the
+    // host, not reported back as an edit. The latest value per parameter wins; a value and a flag per parameter.
+
+    double[] controllerValue = [];
+    int[] controllerChanged = [];
+    int anyControllerChanged;
+
+    void ControllerChangedValue(int parameter, double normalizedValue)
+    {
+        if ((uint)parameter >= (uint)controllerChanged.Length)
+            return;
+
+        Volatile.Write(ref controllerValue[parameter], normalizedValue);
+        Volatile.Write(ref controllerChanged[parameter], 1);
+        Volatile.Write(ref anyControllerChanged, 1);
+    }
+
+    /// <summary>[UI thread] Gives the edit values the values mapped MIDI controllers set since the last call.</summary>
+    public void ApplyControllerValues()
+    {
+        if (Interlocked.Exchange(ref anyControllerChanged, 0) == 0)
+            return;
+
+        var parameters = processor.Parameters;
+
+        for (int i = 0; i < controllerChanged.Length; i++)
+        {
+            if (Interlocked.Exchange(ref controllerChanged[i], 0) != 0)
+                parameters[i].SetNormalizedValueFromHost(Volatile.Read(ref controllerValue[i]));
         }
     }
 

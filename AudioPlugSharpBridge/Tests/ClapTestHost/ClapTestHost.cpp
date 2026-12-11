@@ -485,6 +485,22 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
         params->value_to_text(plugin, infos[0].id, v, text, sizeof(text));
         std::printf("    get_value after the event: %.3f (%s)\n", v, text);
         check(std::fabs(v - 1.0) < 1e-9 && std::string(text) == "12.0dB", "get_value follows host parameter events");
+
+        // A MIDI controller mapped to the gain (UILayout Test: CC 7) changes it in the plugin, which owns its values in
+        // CLAP: the host is told, and get_value follows.
+        if (std::strcmp(desc->name, "UILayout Test") == 0) {
+            out.clear();
+            clap_event_midi_t cc{};
+            cc.header = {sizeof(cc), 10, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI, 0};
+            cc.data[0] = 0xB0; cc.data[1] = 7; cc.data[2] = 0;
+            in.add(cc);
+            run(1);
+            check(out.count(CLAP_EVENT_PARAM_VALUE) == 1, "a mapped MIDI controller's change is reported to the host");
+            if (host.callbackRequested.exchange(false)) plugin->on_main_thread(plugin);
+            params->get_value(plugin, infos[0].id, &v);
+            std::printf("    get_value after CC 7 = 0: %.3f\n", v);
+            check(std::fabs(v) < 1e-9, "get_value follows a mapped MIDI controller");
+        }
     } else if (hasInput) {
         // Another effect (ParameterEditorExample): it passes sound
         check(p1 > 0.01f, "the effect passes sound");

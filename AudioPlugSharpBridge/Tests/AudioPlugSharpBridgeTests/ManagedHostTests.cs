@@ -155,6 +155,12 @@ public sealed unsafe class ManagedHostTests : IDisposable
         _host.BeginBlock(&data);
         _host.ProcessAllEvents();
         Assert.Equal(["b=1@0"], _plugin.Calls); // CC 8 has no mapping
+
+        // The new value goes out for the adapter to report (CLAP)
+        Assert.Equal(1u, data.NumOutputEvents);
+        Assert.Equal(AudioEventType.ParamChange, _outEvents[0].Type);
+        Assert.Equal((uint)_plugin.GetParameter("b").ParameterIndex, _outEvents[0].Index);
+        Assert.Equal(1.0, _outEvents[0].Value);
         _host.EndBlock();
     }
 

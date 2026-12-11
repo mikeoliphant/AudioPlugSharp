@@ -352,6 +352,12 @@ public class StandaloneHost
                        $"block(s), the first at {plugin.FirstAllocationFrame / mixer.SampleRate:F2} s");
         }
 
+        foreach (PluginInstance plugin in mixer.Plugins.Where(p => p.DroppedMidiEvents > 0))
+        {
+            Logger.Log($"Audio: {plugin.Plugin.PluginName} sent {plugin.DroppedMidiEvents:N0} MIDI event(s) that were dropped " +
+                       "(outside the audio thread's processing, or over the limit of a block)");
+        }
+
         if (recordedDropouts > 0)
         {
             var lines = new List<string>();
@@ -838,6 +844,8 @@ public class StandaloneHost
 
         // Once the device's startup is done (FinishStartup clears it): the plugins start on this thread, as when loaded by hand
         if (startupPluginsPending && (startup == null)) LoadStartupPlugins();
+
+        instance?.ApplyControllerValues();
 
         if (editorOpen)
         {

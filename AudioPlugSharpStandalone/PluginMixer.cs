@@ -7,6 +7,7 @@ namespace AudioPlugSharpStandalone;
 
 /// <summary>
 /// Runs any number of plugins on the device's audio: each gets the device's inputs and MIDI, and their outputs are summed.
+/// The MIDI a plugin sends goes to every other plugin that takes MIDI, one block later.
 /// Plugins are added and removed while it runs. One plugin alone plays straight on the device's buffers; several
 /// each play on buffers of their own first.
 /// </summary>
@@ -151,8 +152,12 @@ internal unsafe class PluginMixer : IDisposable
     {
         PluginInstance[] current = Volatile.Read(ref plugins);
 
+        // What each plugin sent in the block before goes to the others in this one, whatever order they run in
+        foreach (PluginInstance plugin in current)
+            plugin.TakeSentMidi();
+
         if (current.Length == 1)
-            return current[0].ProcessBlock(buffers);
+            return current[0].ProcessBlock(buffers, current);
 
         buffers.ClearOutputs();
 
@@ -169,7 +174,7 @@ internal unsafe class PluginMixer : IDisposable
 
         foreach (PluginInstance plugin in current)
         {
-            plugin.ProcessBlock(own);
+            plugin.ProcessBlock(own, current);
 
             for (int c = 0; c < outputs.Length; c++)
             {

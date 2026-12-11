@@ -178,9 +178,17 @@ internal sealed unsafe class ManagedHost : IAudioHost
                 _processor.HandleParameterChange(_processor.Parameters[(int)e.Index], e.Value, offset);
                 break;
             case AudioEventType.ControlChange:
-                // MIDI learn-style mappings (AudioPluginBase.AddMidiControllerMapping).
+                // MIDI learn-style mappings (AudioPluginBase.AddMidiControllerMapping). The new value goes out too, for
+                // the adapter to tell the host and the edit value (CLAP: the plugin owns its values; a VST3 host maps
+                // controllers itself, so they arrive as parameter changes instead).
                 if (_processor.GetParameterByMidiController(e.Index) is { } mapped)
-                    _processor.HandleParameterChange(mapped, Math.Clamp(e.Value / 127.0, 0, 1), offset);
+                {
+                    double value = Math.Clamp(e.Value / 127.0, 0, 1);
+
+                    _processor.HandleParameterChange(mapped, value, offset);
+
+                    Emit(AudioEventType.ParamChange, 0, mapped.ParameterIndex, value, offset);
+                }
                 break;
         }
     }

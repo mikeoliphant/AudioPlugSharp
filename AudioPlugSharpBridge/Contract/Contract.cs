@@ -42,7 +42,8 @@ internal enum AudioEventType : uint
     PolyPressure = 3,
     /// <summary>Index = controller number, Value = controller value (0-127).</summary>
     ControlChange = 4,
-    /// <summary>Index = parameter index, Value = normalized value (0-1). Input only.</summary>
+    /// <summary>Index = parameter index, Value = normalized value (0-1). Output: a value the plugin set itself from a
+    /// mapped MIDI controller, for the adapter to tell the host (CLAP) and the edit value.</summary>
     ParamChange = 5,
 }
 
@@ -89,7 +90,8 @@ internal unsafe struct ProcessData
     public AudioPortBuffers* Outputs;
     /// <summary>Input events, sorted by SampleOffset. May be null when NumEvents is 0.</summary>
     [Const] public AudioEvent* Events;
-    /// <summary>Space for events the plugin sends (notes, CC). The plugin sets NumOutputEvents.</summary>
+    /// <summary>Space for events the plugin sends (notes, CC, values set by mapped controllers). The plugin sets
+    /// NumOutputEvents.</summary>
     public AudioEvent* OutputEvents;
     public uint NumInputPorts;
     public uint NumOutputPorts;
