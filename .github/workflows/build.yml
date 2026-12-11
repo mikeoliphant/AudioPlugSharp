@@ -271,8 +271,8 @@ jobs:
     - name: Smoke test (a UILayout plugin built from the packages)
       # UILayoutExample's source and icon in a project that references the packages as an author would: the bridge,
       # AudioPlugSharpUILayout (with UILayout's packages from nuget.org) and UILayout's image processor. Its sheets
-      # must combine the three sets of images. Its editor runs on Mesa's llvmpipe, next to the test hosts (the
-      # native job's).
+      # must combine UILayout's images (the knob and meter images among them, since AudioPlugSharpUILayout has none of
+      # its own) and the plugin's. Its editor runs on Mesa's llvmpipe, next to the test hosts (the native job's).
       env:
         GALLIUM_DRIVER: llvmpipe
       run: |
@@ -298,10 +298,11 @@ jobs:
         dotnet build -c Release
 
         sets=$(cut -f2 obj/Release/net10.0/ImageSheets/references.txt | sort -u | tr '\n' ' ')
-        for s in UILayout.MonoGame AudioPlugSharpUILayout; do
-          [[ " $sets" == *" $s "* ]] || { echo "the sheets lack $s's images (have: $sets)"; exit 1; }
+        [[ " $sets" == *" UILayout.MonoGame "* ]] || { echo "the sheets lack UILayout's images (have: $sets)"; exit 1; }
+        manifest=obj/Release/net10.0/ImageSheets/ImageManifest.xml
+        for image in KnobBody LevelBarFill UILayoutExample.Wave; do
+          grep -q "<ImageName>$image</ImageName>" $manifest || { echo "the sheets lack the $image image"; exit 1; }
         done
-        grep -q "UILayoutExample.Wave" obj/Release/net10.0/ImageSheets/ImageManifest.xml || { echo "the sheets lack the plugin's own image"; exit 1; }
         echo "images ok"
 
         ../testhosts/ClapTestHost.exe bin/Release/net10.0/clap/UISmokePlugin/UISmokePlugin.clap
