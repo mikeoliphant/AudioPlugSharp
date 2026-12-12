@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Diagnostics;
+using System.Reflection;
 using AudioPlugSharp;
 
 namespace AudioPlugSharpStandalone;
@@ -34,6 +35,15 @@ internal class PluginRack
     readonly IReadOnlyList<string> pluginFolders;
     readonly List<Slot> slots = new();
     readonly Queue<Action> requests = new();
+
+    // KWin and XWayland (KDE Plasma 6.5 on Wayland) can hang for good, both spinning, when X11 editor windows are closed
+    // and others opened straight after: reloading a session over open editors always did, a session at startup
+    // sometimes. So on Linux, nothing that opens or closes an editor's window comes sooner than this after the last one
+    // (the main window counts at the first idle).
+    static readonly TimeSpan WindowPause = OperatingSystem.IsLinux() ? TimeSpan.FromSeconds(0.5) : TimeSpan.Zero;
+
+    // When an editor's window was last opened or closed (Stopwatch ticks; 0 until the first idle)
+    long lastWindowChange;
 
     SessionStore store = new(SessionStore.DefaultFolder);
     List<AvailablePlugin> available = new();
@@ -199,7 +209,17 @@ internal class PluginRack
 
             ShowMessage($"{slot.Name}: no editor ({e.Message})");
         }
+
+        WindowChanged();
     }
+
+    void WindowChanged()
+    {
+        lastWindowChange = Stopwatch.GetTimestamp();
+    }
+
+    // Too soon after the last editor window was opened or closed to open or close another (WindowPause)
+    bool WindowsSettling => Stopwatch.GetElapsedTime(lastWindowChange) < WindowPause;
 
     static string LoadFailure(string path, Exception e)
     {
@@ -221,7 +241,12 @@ internal class PluginRack
 
         if (slot.Instance == null) return;
 
-        slot.Window!.Close();
+        if (slot.Window!.IsOpen)
+        {
+            slot.Window.Close();
+
+            WindowChanged();
+        }
 
         mixer.Remove(slot.Instance);
 
@@ -317,6 +342,8 @@ internal class PluginRack
         // the same layer)
         if (load.Editors.Count > 0)
         {
+            if (WindowsSettling) return;
+
             var next = load.Editors.MinBy(editor => editor.Layer);
 
             load.Editors.Remove(next);
@@ -518,6 +545,10 @@ internal class PluginRack
     /// <summary>Does what was asked for, and runs the open editors.</summary>
     public void Idle(double secondsElapsed)
     {
+        // The main window has just opened
+        if (lastWindowChange == 0)
+            WindowChanged();
+
         // While a session loads, the list's requests wait for it
         if (sessionLoad != null)
         {
@@ -535,7 +566,8 @@ internal class PluginRack
             }
         }
 
-        while ((sessionLoad == null) && requests.TryDequeue(out Action? request))
+        // Any of them may open or close windows (an editor, a session's): one at a time, WindowPause apart
+        while ((sessionLoad == null) && !WindowsSettling && requests.TryDequeue(out Action? request))
         {
             try
             {
