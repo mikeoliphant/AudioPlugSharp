@@ -126,7 +126,7 @@ internal class PluginWindow
             throw;
         }
 
-        editorWindow.KeepControl(); // after the editor wrapped the window (SDL)
+        editorWindow.KeepControl(); // a MonoGame editor (an older AudioPlugSharpUILayout) wraps the window with SDL
 
         editorWindow.Input += EditorInput;
         editorWindow.Resized += EditorWindowResized;

@@ -248,7 +248,7 @@ namespace UILayoutTestPlugin
         /// </summary>
         void UpdateWindowServices(float secondsElapsed)
         {
-            MonoGameLayout layout = EditorLayout;
+            GpuLayout layout = EditorLayout;
 
             if (layout == null)
                 return;

@@ -12,7 +12,7 @@
 		Its UILayout follows UILayoutDir (UILayout.props): set both for checkouts of both.
 	-->
 	<PropertyGroup>
-		<AudioIOSharpVersion>0.3.0</AudioIOSharpVersion>
+		<AudioIOSharpVersion>0.3.1-preview.1</AudioIOSharpVersion>
 		<AudioIOSharpFromSource>false</AudioIOSharpFromSource>
 		<AudioIOSharpFromSource Condition="'$(AudioIOSharpDir)' != ''">true</AudioIOSharpFromSource>
 		<AudioIOSharpProjectDir Condition="$(AudioIOSharpFromSource)">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '$(AudioIOSharpDir)'))</AudioIOSharpProjectDir>

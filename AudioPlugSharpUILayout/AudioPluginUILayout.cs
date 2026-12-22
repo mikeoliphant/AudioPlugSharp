@@ -1,13 +1,12 @@
 ﻿using System;
 using System.Reflection;
-using Microsoft.Xna.Framework.Input;
 using AudioPlugSharp;
 using UILayout;
 
 namespace AudioPlugSharpUILayout
 {
     /// <summary>
-    /// A plugin whose editor is a UILayout MonoGame (DesktopGL) layout, drawn into the editor window the host
+    /// A plugin whose editor is a UILayout layout drawn with OpenGL (UILayout.OpenGL) into the editor window the host
     /// provides (IAudioPluginEditor), on Windows, Linux (X11) and macOS. Derive from it, set EditorWidth/EditorHeight and
     /// override CreateEditorUI. Or don't override CreateEditorUI: the editor is then generated from the plugin's
     /// parameters (a <see cref="ParameterPanel"/>: a knob, switch or drop-down each, sized to fit them).
@@ -21,7 +20,7 @@ namespace AudioPlugSharpUILayout
     /// </summary>
     public abstract class AudioPluginUILayout : AudioPluginBase
     {
-        MonoGameHost editorHost;
+        GpuHost editorHost;
         EditorRenderThread renderThread;
         double editorScale = 1.0;
         ParameterPanel generatedEditor;
@@ -35,7 +34,7 @@ namespace AudioPlugSharpUILayout
         /// <summary>
         /// The open editor's layout, or null while the editor is closed.
         /// </summary>
-        protected MonoGameLayout EditorLayout
+        protected GpuLayout EditorLayout
         {
             get { return editorHost?.Layout; }
         }
@@ -84,7 +83,7 @@ namespace AudioPlugSharpUILayout
             if (EditorClaimsAllKeys)
                 return true;
 
-            MonoGameLayout layout = EditorLayout;
+            GpuLayout layout = EditorLayout;
 
             if (layout == null)
                 return false;
@@ -171,13 +170,13 @@ namespace AudioPlugSharpUILayout
         }
 
         /// <summary>
-        /// Create the layout. Override to use a MonoGameLayout subclass, or to set the layout's
+        /// Create the layout. Override to use a GpuLayout subclass, or to set the layout's
         /// <see cref="Layout.ImageAssembly"/> for a plugin with images of its own (its combined sheets: see
         /// UILayout's ImageSheets.targets, ImageSheetIncludeReferences).
         /// </summary>
-        protected virtual MonoGameLayout CreateEditorLayout()
+        protected virtual GpuLayout CreateEditorLayout()
         {
-            return new MonoGameLayout();
+            return new GpuLayout();
         }
 
         /// <summary>
@@ -225,12 +224,12 @@ namespace AudioPlugSharpUILayout
 
             ResetFrameAllocations();
 
-            // The window is the logical size x the UI scale; the layout works in logical units (MonoGameLayout.Scale)
-            MonoGameHost host = new MonoGameHost(window, ToWindowPixels(EditorWidth, editorScale), ToWindowPixels(EditorHeight, editorScale), vsync: useRenderThread);
+            // The window is the logical size x the UI scale; the layout works in logical units (GpuLayout.Scale)
+            GpuHost host = new GpuHost(window, ToWindowPixels(EditorWidth, editorScale), ToWindowPixels(EditorHeight, editorScale), vsync: useRenderThread);
 
             try
             {
-                MonoGameLayout layout = CreateEditorLayout();
+                GpuLayout layout = CreateEditorLayout();
 
                 // DisplayScale: the layout's own Scale stays the plugin's (for example a user zoom setting)
                 layout.DisplayScale = (float)editorScale;
@@ -336,7 +335,7 @@ namespace AudioPlugSharpUILayout
 
         public override void EditorIdle(double secondsElapsed)
         {
-            MonoGameHost host = editorHost;
+            GpuHost host = editorHost;
 
             // In render-thread mode frames run on their own
             if ((host == null) || (renderThread != null))
@@ -347,7 +346,7 @@ namespace AudioPlugSharpUILayout
 
         public override bool EditorInput(in EditorInputEvent inputEvent)
         {
-            MonoGameHost host = editorHost;
+            GpuHost host = editorHost;
 
             if (host == null)
                 return false;
@@ -384,7 +383,7 @@ namespace AudioPlugSharpUILayout
         /// <summary>
         /// Passes an input event to the host, on the host's thread. Returns whether the editor used it.
         /// </summary>
-        internal static bool ApplyInput(MonoGameHost host, in EditorInputEvent inputEvent)
+        internal static bool ApplyInput(GpuHost host, in EditorInputEvent inputEvent)
         {
             switch (inputEvent.Type)
             {
@@ -409,7 +408,7 @@ namespace AudioPlugSharpUILayout
 
                 case EditorInputEventType.KeyDown:
                 case EditorInputEventType.KeyUp:
-                    host.Key((Keys)inputEvent.Key, inputEvent.Type == EditorInputEventType.KeyDown);
+                    host.Key((InputKey)inputEvent.Key, inputEvent.Type == EditorInputEventType.KeyDown);
 
                     // Keys are polled by UILayout, so there is no "handled" answer here (see EditorWantsKey)
                     return false;
@@ -428,9 +427,9 @@ namespace AudioPlugSharpUILayout
             }
         }
 
-        static bool TextInput(MonoGameHost host, int codePoint)
+        static bool TextInput(GpuHost host, int codePoint)
         {
-            // Like SDL text input (what MonoGameHost forwards): no control characters; Backspace/Enter are keys.
+            // No control characters; Backspace/Enter are keys.
             if ((codePoint < 0x20) || (codePoint == 0x7F))
                 return false;
 
@@ -505,7 +504,7 @@ namespace AudioPlugSharpUILayout
 
         public override void CloseEditor()
         {
-            MonoGameHost host = editorHost;
+            GpuHost host = editorHost;
 
             if (host == null)
                 return;

@@ -64,11 +64,11 @@
 
   <ItemGroup Condition="$(UILayoutFromSource)">
     <ProjectReference Include="$(UILayoutDir)UILayout.Windowing\UILayout.Windowing.csproj" />
-    <ProjectReference Include="$(UILayoutDir)UILayout.MonoGame\UILayout.MonoGame.csproj" />
+    <ProjectReference Include="$(UILayoutDir)UILayout.OpenGL\UILayout.OpenGL.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="!$(UILayoutFromSource)">
-    <PackageReference Include="UILayout.MonoGame" Version="$(UILayoutVersion)" />
+    <PackageReference Include="UILayout.OpenGL" Version="$(UILayoutVersion)" />
   </ItemGroup>
 
   <!-- AudioIOSharp.UILayout (the audio settings panel; it brings AudioIOSharp): its package, or a checkout's project

@@ -8,7 +8,7 @@ namespace AudioPlugSharpUILayout
 {
     /// <summary>
     /// Runs an editor's frames on a thread of its own (render-thread mode of AudioPluginUILayout): the thread owns
-    /// the MonoGameHost while it runs and does update, draw and present with vsync. The UI thread hands it input
+    /// the GpuHost while it runs and does update, draw and present with vsync. The UI thread hands it input
     /// and size changes through a preallocated single-producer/single-consumer queue, so neither side allocates
     /// or blocks in the steady state.
     ///
@@ -25,7 +25,7 @@ namespace AudioPlugSharpUILayout
         // once the thread catches up, so that no button or key stays stuck.
         const int QueueSize = 1024;
 
-        readonly MonoGameHost host;
+        readonly GpuHost host;
         readonly Action<float> frame;
         readonly Thread thread;
         readonly EditorInputEvent[] queue = new EditorInputEvent[QueueSize];
@@ -51,7 +51,7 @@ namespace AudioPlugSharpUILayout
         /// <param name="host">The editor's host, bound to the calling thread.</param>
         /// <param name="frame">Run on the render thread for each frame: update, draw and present.</param>
         /// <param name="name">The thread's name.</param>
-        public EditorRenderThread(MonoGameHost host, Action<float> frame, string name)
+        public EditorRenderThread(GpuHost host, Action<float> frame, string name)
         {
             this.host = host;
             this.frame = frame;

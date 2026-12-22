@@ -51,7 +51,7 @@ The ABI is internal: it connects only the adapters and the bridge, which always 
 The DAW provides a parent window. The native core creates the editor's own child window inside it and gives the managed editor its handle (**IAudioPluginEditor.OpenEditor**). The core translates input natively and forwards it (**EditorInput**), and calls **EditorIdle** on a timer.
 
 - **Why a child window of our own:** it gets its own window procedure on Windows, and its own X connection and event mask on Linux. Our input then never mixes with the DAW's or another plugin's, and we can resize it, change its cursor, take it fullscreen and destroy it without touching the DAW's window.
-- **Why the editor doesn't run its own window and event loop:** 0.7's UILayout editors ran a MonoGame **Game** on a thread of their own. On Linux, MonoGame uses SDL, which has one event queue for the whole process, so several editors in one DAW would consume each other's events. Embedded editors only use SDL for their OpenGL context, and input comes from the core.
+- **Why the editor doesn't run its own window and event loop:** 0.7's UILayout editors ran a MonoGame **Game** on a thread of their own. On Linux, MonoGame uses SDL, which has one event queue for the whole process, so several editors in one DAW would consume each other's events. Embedded editors only make an OpenGL context for the window (without SDL since UILayout.OpenGL), and input comes from the core.
 - Editors can still render on a thread of their own. The UILayout editor handles that on the managed side; the contract doesn't change.
 
 # Formats

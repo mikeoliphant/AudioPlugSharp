@@ -107,7 +107,7 @@ jobs:
 
     - name: Software OpenGL for the editor tests (Windows)
       if: runner.os == 'Windows'
-      # The runners have no GPU, and Windows' own software OpenGL (1.1) is too old for MonoGame: Mesa's llvmpipe,
+      # The runners have no GPU, and Windows' own software OpenGL (1.1) is too old for UILayout: Mesa's llvmpipe,
       # next to the test hosts only. Pinned by version and checksum.
       run: |
         curl -sSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.2.5/mesa3d-26.2.5-release-msvc.7z
@@ -353,7 +353,7 @@ jobs:
         dotnet build -c Release
 
         sets=$(cut -f2 obj/Release/net10.0/ImageSheets/references.txt | sort -u | tr '\n' ' ')
-        [[ " $sets" == *" UILayout.MonoGame "* ]] || { echo "the sheets lack UILayout's images (have: $sets)"; exit 1; }
+        [[ " $sets" == *" UILayout.OpenGL "* ]] || { echo "the sheets lack UILayout's images (have: $sets)"; exit 1; }
         manifest=obj/Release/net10.0/ImageSheets/ImageManifest.xml
         for image in KnobBody LevelBarFill UILayoutExample.Wave; do
           grep -q "<ImageName>$image</ImageName>" $manifest || { echo "the sheets lack the $image image"; exit 1; }

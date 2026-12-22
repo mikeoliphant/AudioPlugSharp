@@ -2,7 +2,6 @@ using AudioIOSharp;
 using AudioIOSharp.UILayout;
 using AudioPlugSharp;
 using UILayout.Windowing;
-using Microsoft.Xna.Framework;
 using UILayout;
 
 namespace AudioPlugSharpStandalone;
@@ -28,8 +27,8 @@ public class StatusStrip : IDisposable
     const int DividerHeight = 1;
 
     readonly NativeWindow window;
-    readonly MonoGameHost host;
-    readonly MonoGameLayout layout;
+    readonly GpuHost host;
+    readonly GpuLayout layout;
     readonly StatusRow row;
     readonly AudioSettingsPanel? panel;
     readonly TextButton? audioButton;
@@ -56,7 +55,7 @@ public class StatusStrip : IDisposable
 
         try
         {
-            host = new MonoGameHost(window.Handle, window.ClientWidth, window.ClientHeight) { ClearColor = new Color(Background.R, Background.G, Background.B) };
+            host = new GpuHost(window.Handle, window.ClientWidth, window.ClientHeight) { ClearColor = Background };
         }
         catch
         {
@@ -66,7 +65,7 @@ public class StatusStrip : IDisposable
 
         try
         {
-            layout = new MonoGameLayout { DisplayScale = (float)scale };
+            layout = new GpuLayout { DisplayScale = (float)scale };
             host.SetLayout(layout);
 
             row = new StatusRow
@@ -139,7 +138,6 @@ public class StatusStrip : IDisposable
             throw;
         }
 
-        window.KeepControl(); // after SDL wrapped the window
         window.Resized += host.Resize;
         window.Input += OnInput;
 

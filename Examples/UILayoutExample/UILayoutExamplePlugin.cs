@@ -163,9 +163,9 @@ namespace UILayoutExample
 
         // The combined sheets embedded in this assembly (ImageSheetIncludeReferences in the project file): UILayout's
         // and AudioPlugSharpUILayout's images, and this plugin's own
-        protected override MonoGameLayout CreateEditorLayout()
+        protected override GpuLayout CreateEditorLayout()
         {
-            return new MonoGameLayout { ImageAssembly = typeof(UILayoutExamplePlugin).Assembly };
+            return new GpuLayout { ImageAssembly = typeof(UILayoutExamplePlugin).Assembly };
         }
 
         protected override UIElement CreateEditorUI()
