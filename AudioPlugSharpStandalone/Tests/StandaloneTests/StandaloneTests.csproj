@@ -2,7 +2,8 @@
 
   <!--
     Tests the standalone host from outside, as a user would use it: runs AudioPlugSharpStandalone with the test hosts'
-    UILayout plugin and drives its window (Windows: posted messages; X11: XSendEvent). See Program.cs.
+    UILayout plugin and drives its window (Windows: posted messages; X11: XSendEvent; macOS: from inside
+    it, MacAgent.cs). See Program.cs.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

@@ -13,7 +13,7 @@ namespace AudioPlugSharp
         Win32 = 1,
         /// <summary>Linux/BSD: an X11 Window id (XWayland under Wayland hosts).</summary>
         X11 = 2,
-        /// <summary>macOS: an NSView pointer (reserved).</summary>
+        /// <summary>macOS: an NSView pointer.</summary>
         Cocoa = 3,
     }
 

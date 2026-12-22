@@ -6,6 +6,7 @@ namespace StandaloneTests;
 
 /// <summary>
 /// StandaloneTests &lt;AudioPlugSharpStandalone executable&gt; &lt;UILayoutTestPlugin.dll&gt; [--captures &lt;dir&gt;]
+/// StandaloneTests &lt;AudioPlugSharpStandalone executable&gt; --open &lt;plugin.dll&gt; &lt;window title&gt; [--captures &lt;dir&gt;]
 ///
 /// Runs the plugin in the standalone host, in both editor modes (AUDIOPLUGSHARP_EDITOR_RENDER_THREAD=0 and 1), and
 /// checks, by driving the window from outside: the window opens at the editor's size, with the status strip below the
@@ -13,6 +14,8 @@ namespace StandaloneTests;
 /// reaches the plugin; the editor follows a resize and (Windows) a display scale change; F11 makes it fullscreen and
 /// back; closing exits cleanly and saves the state; it reopens at the saved size. Captures of the editor go to
 /// --captures. Exits with 0 when everything passed.
+///
+/// With --open, only that another plugin's window opens with its editor inside, and closes cleanly.
 ///
 /// The windows are real: moving the mouse or switching windows during a run can make a check fail.
 /// </summary>
@@ -28,23 +31,44 @@ static class Program
 
     static int Main(string[] args)
     {
-        if (args.Length != 2 && !(args.Length == 4 && args[2] == "--captures"))
+        string? captures = null;
+
+        if (args.Length >= 4 && args[^2] == "--captures")
+        {
+            captures = Path.GetFullPath(args[^1]);
+            args = args[..^2];
+        }
+
+        bool openOnly = args.Length == 4 && args[1] == "--open";
+
+        if (args.Length != 2 && !openOnly)
         {
             Console.Error.WriteLine("Usage: StandaloneTests <AudioPlugSharpStandalone executable> <UILayoutTestPlugin.dll> [--captures <dir>]");
+            Console.Error.WriteLine("       StandaloneTests <AudioPlugSharpStandalone executable> --open <plugin.dll> <window title> [--captures <dir>]");
             return 2;
         }
-        string host = Path.GetFullPath(args[0]), plugin = Path.GetFullPath(args[1]);
-        string? captures = args.Length == 4 ? Path.GetFullPath(args[3]) : null;
+
+        string host = Path.GetFullPath(args[0]), plugin = Path.GetFullPath(args[openOnly ? 2 : 1]);
+
         if (captures != null) Directory.CreateDirectory(captures);
 
         WindowDriver driver = OperatingSystem.IsWindows() ? new WindowsDriver()
                             : OperatingSystem.IsLinux() ? new X11Driver()
+                            : OperatingSystem.IsMacOS() ? new MacDriver()
                             : throw new PlatformNotSupportedException();
 
-        foreach (string mode in new[] { "0", "1" })
+        if (openOnly)
         {
-            Console.WriteLine($"== Standalone host, render thread {mode}");
-            Run(driver, host, plugin, mode, captures);
+            Console.WriteLine($"== {args[3]}");
+            RunOpen(driver, host, plugin, args[3], captures);
+        }
+        else
+        {
+            foreach (string mode in new[] { "0", "1" })
+            {
+                Console.WriteLine($"== Standalone host, render thread {mode}");
+                Run(driver, host, plugin, mode, captures);
+            }
         }
 
         Console.WriteLine(failures == 0 ? "PASSED" : $"FAILED ({failures} failures)");
@@ -55,6 +79,38 @@ static class Program
     {
         Console.WriteLine($"    [{(ok ? " ok " : "FAIL")}] {what}");
         if (!ok) failures++;
+    }
+
+    // Another plugin: its window opens, with the editor and the strip, and closes.
+    static void RunOpen(WindowDriver driver, string host, string plugin, string title, string? captures)
+    {
+        string saveFolder = Path.Combine(Path.GetTempPath(), $"AudioPlugSharpStandaloneTests-{Environment.ProcessId}-open");
+
+        Process process = Start(driver, host, plugin, "0", saveFolder);
+
+        try
+        {
+            bool found = driver.Find(title, out nint top, out nint editor);
+
+            Check(found, "the window opens, with the editor inside");
+
+            if (!found) return;
+
+            Thread.Sleep(1500); // the first frames
+
+            Check(driver.Children(top).Length == 2, $"with the status strip (window {driver.Size(top)}, editor {driver.Size(editor)})");
+
+            if (captures != null) driver.Capture(top, Path.Combine(captures, "standalone-other-plugin.bmp"));
+
+            driver.Close(top);
+
+            Check(process.WaitForExit(10000) && process.ExitCode == 0, "closes, and the program exits");
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill();
+            if (Directory.Exists(saveFolder)) Directory.Delete(saveFolder, recursive: true);
+        }
     }
 
     static void Run(WindowDriver driver, string host, string plugin, string mode, string? captures)
@@ -69,7 +125,7 @@ static class Program
             if (captures != null) driver.Capture(window, Path.Combine(captures, $"standalone-{name}-{mode}.bmp"));
         }
 
-        Process process = Start(host, plugin, mode, saveFolder);
+        Process process = Start(driver, host, plugin, mode, saveFolder);
         try
         {
             if (!driver.Find(PluginName, out nint top, out nint editor))
@@ -266,7 +322,7 @@ static class Program
             Check(double.TryParse(gain, NumberStyles.Float, CultureInfo.InvariantCulture, out double dB) && dB < -10,
                 $"the drag reached the plugin (gain saved: {(gain == "" ? "none" : gain + " dB")})");
 
-            process = Start(host, plugin, mode, saveFolder);
+            process = Start(driver, host, plugin, mode, saveFolder);
             bool found = driver.Find(PluginName, out top, out editor);
             Thread.Sleep(1500);
             Check(found && driver.Size(editor) == Expect(500, 300), $"reopens at the saved size (editor {(found ? driver.Size(editor) : "none")})");
@@ -280,13 +336,16 @@ static class Program
         }
     }
 
-    static Process Start(string host, string plugin, string mode, string saveFolder)
+    static Process Start(WindowDriver driver, string host, string plugin, string mode, string saveFolder)
     {
         var start = new ProcessStartInfo(host) { UseShellExecute = false };
         start.ArgumentList.Add("--save-folder");
         start.ArgumentList.Add(saveFolder);
         start.ArgumentList.Add(plugin);
         start.Environment["AUDIOPLUGSHARP_EDITOR_RENDER_THREAD"] = mode;
+
+        driver.Prepare(start);
+
         return Process.Start(start) ?? throw new InvalidOperationException($"Could not start {host}");
     }
 }

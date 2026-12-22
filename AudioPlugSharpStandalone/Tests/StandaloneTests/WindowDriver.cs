@@ -1,8 +1,15 @@
+using System.Diagnostics;
+
 namespace StandaloneTests;
 
 /// <summary>Finds, inspects and drives another process's windows, with synthetic input.</summary>
 abstract class WindowDriver
 {
+    /// <summary>Called before each start of the host, whose windows the driver then drives.</summary>
+    public virtual void Prepare(ProcessStartInfo start)
+    {
+    }
+
     /// <summary>
     /// Waits (up to 10 s) for the top-level window with this title and the editor window inside it: the child at the
     /// top (the status strip is the child below it).

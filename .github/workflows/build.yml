@@ -2,6 +2,11 @@ name: Build
 
 on:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: "Also test the standalone host on macOS"
+        type: boolean
+        default: false
   # Every pull request gets the full check (no path filters)
   pull_request:
   # Pushes to the main branches, except for documentation-only changes
@@ -162,6 +167,56 @@ jobs:
           build/bin/opengl32.dll
           build/bin/libgallium_wgl.dll
         if-no-files-found: error
+
+  # The standalone host on macOS (there are no DAW adapters for it), only when asked for (Actions > Build > Run workflow,
+  # "macos"). With UILayout from the submodule: the package has no child windows on macOS yet. The run's captures are of
+  # the whole screen.
+  macos:
+    name: Standalone host (macOS)
+    if: inputs.macos
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      UILayoutDir: ${{ github.workspace }}/Dependencies/UILayout/
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Build
+      run: |
+        dotnet build AudioPlugSharpStandalone -c Release
+        dotnet build AudioPlugSharpStandalone/Tests/StandaloneTests -c Release
+        dotnet build AudioPlugSharpBridge/Tests/Plugins/UILayoutTestPlugin -c Release -p:AudioPlugSharpBundles=false
+        dotnet build Examples/UILayoutExample -c Release -p:AudioPlugSharpBundles=false
+
+    - name: Audio devices
+      run: AudioPlugSharpStandalone/bin/Release/net10.0/AudioPlugSharpStandalone --list-audio
+
+    - name: Standalone host tests
+      run: |
+        tests="dotnet AudioPlugSharpStandalone/Tests/StandaloneTests/bin/Release/net10.0/StandaloneTests.dll"
+        host=AudioPlugSharpStandalone/bin/Release/net10.0/AudioPlugSharpStandalone
+        failed=0
+        $tests $host AudioPlugSharpBridge/Tests/Plugins/UILayoutTestPlugin/bin/Release/net10.0/UILayoutTestPlugin.dll --captures captures || failed=1
+        $tests $host --open Examples/UILayoutExample/bin/Release/net10.0/UILayoutExample.dll "UILayout Example" --captures captures || failed=1
+        exit $failed
+
+    - name: Upload the captures and logs
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: standalone-macos
+        path: |
+          captures/
+          ~/Library/Application Support/AudioPlugSharp/
 
   # Packs the NuGet packages with every platform's adapters, then builds a plugin from them as an author would.
   # Nothing is published.

@@ -2,7 +2,7 @@
 
 	<!--
 		UILayout editors for AudioPlugSharp plugins (AudioPluginUILayout): a UILayout MonoGame (DesktopGL) layout
-		drawn into the editor window the host provides. Cross-platform (Windows, Linux X11).
+		drawn into the editor window the host provides. Cross-platform (Windows, Linux X11, macOS).
 		UILayout comes from its NuGet packages, or from a checkout when UILayoutDir is set (UILayout.props). Its package
 		depends on the UILayout.MonoGame package. No images of its own: its controls use UILayout's.
 	-->

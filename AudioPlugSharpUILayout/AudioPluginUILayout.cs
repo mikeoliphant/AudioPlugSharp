@@ -8,7 +8,7 @@ namespace AudioPlugSharpUILayout
 {
     /// <summary>
     /// A plugin whose editor is a UILayout MonoGame (DesktopGL) layout, drawn into the editor window the host
-    /// provides (IAudioPluginEditor), on Windows and Linux (X11). Derive from it, set EditorWidth/EditorHeight and
+    /// provides (IAudioPluginEditor), on Windows, Linux (X11) and macOS. Derive from it, set EditorWidth/EditorHeight and
     /// override CreateEditorUI. Or don't override CreateEditorUI: the editor is then generated from the plugin's
     /// parameters (a <see cref="ParameterPanel"/>: a knob, switch or drop-down each, sized to fit them).
     ///
@@ -57,6 +57,8 @@ namespace AudioPlugSharpUILayout
         /// In render-thread mode EditorUpdate, the layout's update and drawing (and so all UI element code) run on
         /// the render thread. CreateEditorUI, EditorOpened and EditorClosing still run on the UI thread, while the
         /// render thread is not running.
+        ///
+        /// Not on macOS yet: editors there always render on the UI thread.
         ///
         /// For testing and diagnosis the environment variable AUDIOPLUGSHARP_EDITOR_RENDER_THREAD overrides it
         /// ("1": render thread, "0": host UI thread).
@@ -194,7 +196,7 @@ namespace AudioPlugSharpUILayout
 
         public override bool IsEditorWindowTypeSupported(EditorWindowType windowType)
         {
-            return (windowType == EditorWindowType.Win32) || (windowType == EditorWindowType.X11);
+            return (windowType == EditorWindowType.Win32) || (windowType == EditorWindowType.X11) || (windowType == EditorWindowType.Cocoa);
         }
 
         public override void OpenEditor(IntPtr window, EditorWindowType windowType, double scale)
@@ -212,6 +214,11 @@ namespace AudioPlugSharpUILayout
             if (renderThreadOverride == "1")
                 useRenderThread = true;
             else if (renderThreadOverride == "0")
+                useRenderThread = false;
+
+            // macOS: OpenGL contexts may only be updated on the main thread (when the view is resized, or moves to
+            // another window), which a render thread would have to wait for
+            if (windowType == EditorWindowType.Cocoa)
                 useRenderThread = false;
 
             editorScale = (scale > 0) ? scale : 1.0;
