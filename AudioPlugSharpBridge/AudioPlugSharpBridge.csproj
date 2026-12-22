@@ -128,7 +128,9 @@
   <!--
     ABI code generation. The contract sources are compiled into this assembly; the contract project is built
     separately only so AbiGen can read it as metadata. Generated files are committed; this target regenerates them
-    on every build and AbiGen only rewrites files that changed.
+    on every build and AbiGen only rewrites files that changed. Not in Visual Studio's design-time builds (after a
+    project or props file changes, for example): those don't build the contract project first, so an old build of it
+    would put outdated files in place of the committed ones.
   -->
   <PropertyGroup>
     <ApsContractDir>$(MSBuildThisFileDirectory)Contract/</ApsContractDir>
@@ -147,7 +149,7 @@
   </ItemGroup>
 
   <Target Name="ApsGenerateAbi" AfterTargets="ResolveProjectReferences" BeforeTargets="CoreCompile"
-          Condition="'$(ApsSkipAbiGen)' != 'true'">
+          Condition="'$(ApsSkipAbiGen)' != 'true' and '$(DesignTimeBuild)' != 'true'">
     <MSBuild Projects="$(ApsContractProject)" Targets="GetTargetPath">
       <Output TaskParameter="TargetOutputs" PropertyName="_ApsContractDll" />
     </MSBuild>

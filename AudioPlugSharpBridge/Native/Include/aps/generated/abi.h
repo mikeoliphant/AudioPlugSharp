@@ -33,7 +33,7 @@ typedef uint32_t aps_audio_event_type;
 #define APS_AUDIO_EVENT_TYPE_NOTE_OFF ((aps_audio_event_type)2u) /* Index = note number, Value = velocity (0-1). */
 #define APS_AUDIO_EVENT_TYPE_POLY_PRESSURE ((aps_audio_event_type)3u) /* Index = note number, Value = pressure (0-1). */
 #define APS_AUDIO_EVENT_TYPE_CONTROL_CHANGE ((aps_audio_event_type)4u) /* Index = controller number, Value = controller value (0-127). */
-#define APS_AUDIO_EVENT_TYPE_PARAM_CHANGE ((aps_audio_event_type)5u) /* Index = parameter index, Value = normalized value (0-1). Input only. */
+#define APS_AUDIO_EVENT_TYPE_PARAM_CHANGE ((aps_audio_event_type)5u) /* Index = parameter index, Value = normalized value (0-1). Output: a value the plugin set itself from a mapped MIDI controller, for the adapter to tell the host (CLAP) and the edit value. */
 
 /* What kind of editor a plugin has. */
 typedef uint32_t aps_editor_flags;
@@ -171,7 +171,7 @@ typedef struct aps_process_data {
     const aps_audio_port_buffers* inputs; /* One entry per input port. Buffers may alias the outputs. */
     aps_audio_port_buffers* outputs; /* One entry per output port. */
     const aps_audio_event* events; /* Input events, sorted by SampleOffset. May be null when NumEvents is 0. */
-    aps_audio_event* output_events; /* Space for events the plugin sends (notes, CC). The plugin sets NumOutputEvents. */
+    aps_audio_event* output_events; /* Space for events the plugin sends (notes, CC, values set by mapped controllers). The plugin sets NumOutputEvents. */
     uint32_t num_input_ports;
     uint32_t num_output_ports;
     uint32_t num_frames; /* 0 means "events only": no audio is processed, events are still delivered. */
