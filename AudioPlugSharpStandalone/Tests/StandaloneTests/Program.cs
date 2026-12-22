@@ -21,7 +21,7 @@ namespace StandaloneTests;
 /// </summary>
 static class Program
 {
-    const string PluginName = "UILayout Test"; // the window title
+    const string WindowTitle = "UILayout Test 1.0.0"; // the plugin's name and version
     const int EditorWidth = 320, EditorHeight = 160;
     const int StripHeight = 36; // StatusStrip.Height
     const int PanelMinWidth = 520; // AudioSettingsPanel.MinWidth: the window widens to it while the panel is open
@@ -128,7 +128,7 @@ static class Program
         Process process = Start(driver, host, plugin, mode, saveFolder);
         try
         {
-            if (!driver.Find(PluginName, out nint top, out nint editor))
+            if (!driver.Find(WindowTitle, out nint top, out nint editor))
             {
                 Check(false, "the window opens, with the editor inside");
                 return;
@@ -323,7 +323,7 @@ static class Program
                 $"the drag reached the plugin (gain saved: {(gain == "" ? "none" : gain + " dB")})");
 
             process = Start(driver, host, plugin, mode, saveFolder);
-            bool found = driver.Find(PluginName, out top, out editor);
+            bool found = driver.Find(WindowTitle, out top, out editor);
             Thread.Sleep(1500);
             Check(found && driver.Size(editor) == Expect(500, 300), $"reopens at the saved size (editor {(found ? driver.Size(editor) : "none")})");
             if (found) driver.Close(top);

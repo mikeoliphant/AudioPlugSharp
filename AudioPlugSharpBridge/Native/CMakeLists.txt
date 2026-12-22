@@ -98,18 +98,21 @@ endif()
 set(APS_TEST_PLUGINS UILayoutTestPlugin)
 set(APS_PLUGINS ${APS_EXAMPLES} ${APS_TEST_PLUGINS})
 set(APS_DOTNET_CONFIG $<IF:$<CONFIG:Debug>,Debug,Release>)
+# Not -p:OutDir: a global property reaches every referenced project too, and with UILayout from a checkout its image
+# sheet processor (a build tool, with SkiaSharp for every platform: 600 MB) would be built into each plugin's folder.
+# InRepo.props sets OutDir from AudioPlugSharpPluginOutDir for the plugin project only.
 set(_managed_commands
     COMMAND "${DOTNET_EXE}" build "${APS_BRIDGE_DIR}/AudioPlugSharpBridge.csproj" -c ${APS_DOTNET_CONFIG}
             "-p:AudioPlugSharpBridgeOutDir=${APS_BIN_DIR}/bridge" --nologo -v:minimal)
 foreach(_ex IN LISTS APS_EXAMPLES)
     list(APPEND _managed_commands
         COMMAND "${DOTNET_EXE}" build "${APS_ROOT_DIR}/Examples/${_ex}/${_ex}.csproj" -c ${APS_DOTNET_CONFIG}
-                "-p:OutDir=${APS_BIN_DIR}/plugins/${_ex}/" -p:AudioPlugSharpBundles=false --nologo -v:minimal)
+                "-p:AudioPlugSharpPluginOutDir=${APS_BIN_DIR}/plugins/${_ex}/" -p:AudioPlugSharpBundles=false --nologo -v:minimal)
 endforeach()
 foreach(_tp IN LISTS APS_TEST_PLUGINS)
     list(APPEND _managed_commands
         COMMAND "${DOTNET_EXE}" build "${APS_BRIDGE_DIR}/Tests/Plugins/${_tp}/${_tp}.csproj" -c ${APS_DOTNET_CONFIG}
-                "-p:OutDir=${APS_BIN_DIR}/plugins/${_tp}/" -p:AudioPlugSharpBundles=false --nologo -v:minimal)
+                "-p:AudioPlugSharpPluginOutDir=${APS_BIN_DIR}/plugins/${_tp}/" -p:AudioPlugSharpBundles=false --nologo -v:minimal)
 endforeach()
 add_custom_target(managed ALL ${_managed_commands}
     WORKING_DIRECTORY "${APS_ROOT_DIR}"

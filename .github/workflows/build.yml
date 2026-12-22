@@ -206,7 +206,7 @@ jobs:
         host=AudioPlugSharpStandalone/bin/Release/net10.0/AudioPlugSharpStandalone
         failed=0
         $tests $host AudioPlugSharpBridge/Tests/Plugins/UILayoutTestPlugin/bin/Release/net10.0/UILayoutTestPlugin.dll --captures captures || failed=1
-        $tests $host --open Examples/UILayoutExample/bin/Release/net10.0/UILayoutExample.dll "UILayout Example" --captures captures || failed=1
+        $tests $host --open Examples/UILayoutExample/bin/Release/net10.0/UILayoutExample.dll "UILayout Example 1.0.0" --captures captures || failed=1
         exit $failed
 
     - name: Upload the captures and logs

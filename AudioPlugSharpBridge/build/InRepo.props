@@ -6,4 +6,9 @@
   -->
   <Import Project="AudioPlugSharpBridge.props" />
 
+  <!-- Where the native build (CMake) wants the plugin: for this project only, not the ones it references -->
+  <PropertyGroup Condition="'$(AudioPlugSharpPluginOutDir)' != ''">
+    <OutDir>$(AudioPlugSharpPluginOutDir)</OutDir>
+  </PropertyGroup>
+
 </Project>

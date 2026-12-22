@@ -77,6 +77,9 @@ public class StandaloneHost
             WindowRequested = WindowRequested,
         };
 
+        if (!string.IsNullOrEmpty(plugin.PluginVersion))
+            Title = $"{name} {plugin.PluginVersion}";
+
         mixer.Add(instance);
     }
 
@@ -95,6 +98,7 @@ public class StandaloneHost
     StandaloneHost(string name, string? saveFolder = null)
     {
         this.name = name;
+        Title = name;
 
         SaveFolder = defaultSaveFolder = saveFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), name);
     }
@@ -112,6 +116,10 @@ public class StandaloneHost
     /// audio settings. A host of several plugins keeps its sessions and settings there too (by default the user's
     /// AudioPlugSharp folder).</summary>
     public string SaveFolder { get; set; }
+
+    /// <summary>The window's title: by default the plugin's name and version. A host of several plugins puts its session's
+    /// name before it. Set before <see cref="Run"/>.</summary>
+    public string Title { get; set; }
 
     /// <summary>The audio driver to use instead of the saved one (None, ASIO, ALSA, JACK). Another driver starts from the
     /// configuration last used with it. Set before <see cref="Run"/>.</summary>
@@ -427,7 +435,7 @@ public class StandaloneHost
         uint width = showEditor ? editor!.EditorWidth : NoEditorWidth, height = showEditor ? editor!.EditorHeight : 0;
         int stripHeight = StatusStrip.Height;
 
-        window = NativeWindow.CreateTopLevel(name, (int)width, (int)height + stripHeight, showEditor && editor!.CanResizeEditor);
+        window = NativeWindow.CreateTopLevel(Title, (int)width, (int)height + stripHeight, showEditor && editor!.CanResizeEditor);
 
         // Where it was: first for the scale of the monitor it opens on, then again at its size (onto the screen)
         if (place != null) window.SetClientPosition(place.X, place.Y);
@@ -563,7 +571,7 @@ public class StandaloneHost
     {
         if (rack == null) return;
 
-        rack.SessionChanged = () => window!.SetTitle(rack.SessionName != null ? $"{rack.SessionName} - {name}" : name);
+        rack.SessionChanged = () => window!.SetTitle(rack.SessionName != null ? $"{rack.SessionName} - {Title}" : Title);
 
         startupPluginsPending = true;
     }
