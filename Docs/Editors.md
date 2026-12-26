@@ -31,7 +31,7 @@ The editor is created when the DAW opens it and discarded when the DAW closes it
 
 - **EditorOpened** and **EditorClosing**: called after the editor opened and before it closes.
 - **EditorUpdate**: called every frame, before the editor draws. A good place to bring your controls up to date with the parameter values, which the DAW may change (automation).
-- **CreateEditorLayout**: to use your own layout class.
+- **CreateEditorLayout**: to use your own layout class, or [images of your own](#images).
 
 See the [UILayoutExample](../Examples/UILayoutExample/UILayoutExamplePlugin.cs) for a complete example.
 
@@ -86,6 +86,41 @@ Bind controls that work in a 0-1 range to **NormalizedEditValue**: it also works
 A **ParameterControl** pops its value in while the user changes it. To show the value all the time instead, set **ShowValue** (it shows below the control), or set **ValueText** to a **ParameterValueText** you put anywhere in your editor.
 
 **AudioPlugSharpUILayout** adds controls for audio alongside UILayout's own. **LevelMeter**, horizontal or vertical, shows a level on a decibel scale, in green, then orange from -6 dB and red when clipping. Set its **Level** (the peak amplitude, 1 is full scale) in **EditorUpdate**. The [UILayoutExample](../Examples/UILayoutExample/UILayoutExamplePlugin.cs) shows how to pass the peak from the audio thread and let the meter fall.
+
+## Images
+
+UILayout's own images (frames, buttons, knobs, fonts) are built in. To use images of your own (SVG or PNG), add the **UILayout.ImageSheetProcessor** package and your images to your project file. Use the same version of the package as the UILayout packages your plugin gets from **AudioPlugSharpUILayout**:
+
+```xml
+<PropertyGroup>
+  <ImageSheetIncludeReferences>true</ImageSheetIncludeReferences>
+</PropertyGroup>
+<ItemGroup>
+  <PackageReference Include="UILayout.ImageSheetProcessor" Version="0.2.0-preview.3" PrivateAssets="all" />
+  <ImageSource Include="Images\*.svg;Images\*.png" NamePrefix="MyPlugin." />
+</ItemGroup>
+```
+
+Then tell the editor's layout to load its images from your plugin's assembly:
+
+```csharp
+protected override GpuLayout CreateEditorLayout()
+{
+    return new GpuLayout { ImageAssembly = typeof(MyPlugin).Assembly };
+}
+```
+
+In **CreateEditorUI**, use them by file name, after the prefix. **Images\Star.svg** is:
+
+```csharp
+new ImageElement("MyPlugin.Star")
+```
+
+The **NamePrefix** is optional. It keeps your images apart from UILayout's: one of yours with the same name as one of UILayout's replaces it.
+
+Your images are drawn into your plugin's assembly when it builds, together with UILayout's, so there are no image files to ship. **ImageAssembly** replaces UILayout's built-in images, so don't set it without **ImageSheetIncludeReferences**: the editor then can't open, and the DAW shows an empty window. The reason is in the plugin's log (see [Logs](../README.md#logs)).
+
+If you don't have images of your own, you don't need any of this. See the [UILayoutExample](../Examples/UILayoutExample/UILayoutExample.csproj) for a complete example, and [UILayout's README](https://github.com/mikeoliphant/UILayout#images) for the other options.
 
 ## Size and Scaling
 
