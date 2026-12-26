@@ -586,6 +586,9 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
         host.rescans = 0;
         setPreset(3);
         check(host.dirtyMarks == marksBefore + 1 && host.rescans == 0, "a change in the state marks it dirty, once");
+        const int restartsBefore = host.restartRequests;
+        setPreset(4);
+        check(host.restartRequests == restartsBefore + 1, "a restart request reaches the host, once");
         in.add(paramEvent(0, infos[0].id, 0.75)); // as it was
         setPreset(0);
     }

@@ -833,7 +833,8 @@ void Vst3Plugin::handleRestart(int32 flags) {
     // Plugins may report the latency of the start they're in: that isn't another one
     const bool newLatency = (flags & kLatencyChanged) && active_ && processor_->getLatencySamples() != startedLatency_;
 
-    if (newLatency || (flags & (kReloadComponent | kIoChanged))) restartRequested_ = true;
+    if (newLatency) latencyChanged_ = true;
+    if (flags & (kReloadComponent | kIoChanged)) restartRequested_ = true;
 
     if (flags & kParamValuesChanged) paramChanges_ |= APS_PARAM_CHANGES_VALUES;
 

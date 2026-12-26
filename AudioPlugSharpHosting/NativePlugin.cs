@@ -587,6 +587,7 @@ public unsafe class NativePlugin : AudioPluginBase, IDisposable
         LatencyChanged = &HostLatencyChanged,
         ParametersChanged = &HostParametersChanged,
         StateChanged = &HostStateChanged,
+        RequestRestart = &HostRequestRestart,
     };
 
     static NativePlugin From(void* context) => (NativePlugin)GCHandle.FromIntPtr((nint)context).Target!;
@@ -646,11 +647,16 @@ public unsafe class NativePlugin : AudioPluginBase, IDisposable
     [UnmanagedCallersOnly]
     static int HostStateChanged(void* context) => Guard(context, plugin => plugin.Host?.StateChanged());
 
-    // Also a restart request (ClapPlugin): the next idle does it
     [UnmanagedCallersOnly]
-    static int HostLatencyChanged(void* context) => Guard(context, plugin =>
+    static int HostLatencyChanged(void* context) => Guard(context, plugin => plugin.Restart());
+
+    [UnmanagedCallersOnly]
+    static int HostRequestRestart(void* context) => Guard(context, plugin => plugin.Restart());
+
+    // The next idle does it
+    void Restart()
     {
-        lock (plugin.processingLock)
-            plugin.wantedVersion++;
-    });
+        lock (processingLock)
+            wantedVersion++;
+    }
 }

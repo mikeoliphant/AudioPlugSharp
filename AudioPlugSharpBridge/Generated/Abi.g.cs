@@ -240,6 +240,7 @@ internal unsafe struct HostApiVTable
     public delegate* unmanaged<void*, int> LatencyChanged;
     public delegate* unmanaged<void*, global::AudioPlugSharpBridge.ParamChanges, int> ParametersChanged;
     public delegate* unmanaged<void*, int> StateChanged;
+    public delegate* unmanaged<void*, int> RequestRestart;
 }
 
 /// <summary>Checks the C# layouts against the generator's C layout. Returns an error message, or null.</summary>
@@ -377,7 +378,7 @@ internal static unsafe class AbiLayout
             if ((byte*)&v.GetLatency - (byte*)&v != 200) return "aps_plugin_api.GetLatency: offset mismatch (expected 200)";
             if ((byte*)&v.ParseParam - (byte*)&v != 208) return "aps_plugin_api.ParseParam: offset mismatch (expected 208)";
         }
-        if (sizeof(HostApiVTable) != 96) return $"aps_host_api: size {sizeof(HostApiVTable)}, expected 96";
+        if (sizeof(HostApiVTable) != 104) return $"aps_host_api: size {sizeof(HostApiVTable)}, expected 104";
         {
             HostApiVTable v = default;
             if ((byte*)&v.StructSize - (byte*)&v != 0) return "aps_host_api.StructSize: offset mismatch (expected 0)";
@@ -393,6 +394,7 @@ internal static unsafe class AbiLayout
             if ((byte*)&v.LatencyChanged - (byte*)&v != 72) return "aps_host_api.LatencyChanged: offset mismatch (expected 72)";
             if ((byte*)&v.ParametersChanged - (byte*)&v != 80) return "aps_host_api.ParametersChanged: offset mismatch (expected 80)";
             if ((byte*)&v.StateChanged - (byte*)&v != 88) return "aps_host_api.StateChanged: offset mismatch (expected 88)";
+            if ((byte*)&v.RequestRestart - (byte*)&v != 96) return "aps_host_api.RequestRestart: offset mismatch (expected 96)";
         }
         return null;
     }

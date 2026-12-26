@@ -849,6 +849,10 @@ public:
             handler2->release();
         }
     }
+    // VST3 has no flag for just a restart. Some hosts only read the latency again for kLatencyChanged.
+    void requestRestart() override {
+        if (active_ && handler_) handler_->restartComponent(kIoChanged);
+    }
 
     // ---- editor (UI thread; called by View) -------------------------------------------------------------
     static const char* platformType() {

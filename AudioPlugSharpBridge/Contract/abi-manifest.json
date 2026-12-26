@@ -221,6 +221,12 @@
         "signature": "aps_result(void* ctx)",
         "thread": "main",
         "optional": true
+      },
+      {
+        "name": "request_restart",
+        "signature": "aps_result(void* ctx)",
+        "thread": "main",
+        "optional": true
       }
     ],
     "aps_plugin_api": [

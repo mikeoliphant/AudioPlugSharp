@@ -66,6 +66,15 @@ namespace AudioPlugSharp
         {
         }
 
+        /// <summary>
+        /// Asks the host to stop the plugin's processing and start it again, so InitializeProcessing runs again. The host
+        /// does it later, and not if the plugin isn't running. A changed LatencySamples doesn't need it. Not from the audio
+        /// thread. Hosts that don't support it ignore it.
+        /// </summary>
+        void RequestRestart()
+        {
+        }
+
         // Editor window services, for editors drawn into the window the host side provides (IAudioPluginEditor).
         // They may be called from any thread (for example an editor's own render thread); the host side applies
         // them on its UI thread, so the effect can come a frame later. Hosts that don't support them ignore them.

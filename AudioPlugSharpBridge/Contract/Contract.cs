@@ -419,4 +419,7 @@ internal interface IHostContract
 
     /// <summary>Something in the plugin's state, other than its parameters, changed: it needs saving.</summary>
     [MainThread, OptionalMember] void StateChanged();
+
+    /// <summary>The plugin wants to be deactivated and activated again. The host may do it later.</summary>
+    [MainThread, OptionalMember] void RequestRestart();
 }

@@ -573,6 +573,9 @@ public:
 
     // [main] [optional] Something in the plugin's state, other than its parameters, changed: it needs saving.
     virtual void stateChanged() { throw NotSupported{}; }
+
+    // [main] [optional] The plugin wants to be deactivated and activated again. The host may do it later.
+    virtual void requestRestart() { throw NotSupported{}; }
 };
 
 namespace detail
@@ -691,6 +694,17 @@ namespace detail
             catch (const NotSupported&) { return APS_NOT_SUPPORTED; }
             catch (...) { return APS_EXCEPTION; }
         }
+        static aps_result APS_CALL requestRestart(void* ctx) noexcept
+        {
+            try
+            {
+                auto& impl = *static_cast<HostApi*>(ctx);
+                impl.requestRestart();
+                return APS_OK;
+            }
+            catch (const NotSupported&) { return APS_NOT_SUPPORTED; }
+            catch (...) { return APS_EXCEPTION; }
+        }
     };
 }
 
@@ -710,6 +724,7 @@ inline aps_host_api makeHostApi(HostApi& impl) noexcept
     api.latency_changed = &detail::HostApiThunks::latencyChanged;
     api.parameters_changed = &detail::HostApiThunks::parametersChanged;
     api.state_changed = &detail::HostApiThunks::stateChanged;
+    api.request_restart = &detail::HostApiThunks::requestRestart;
     return api;
 }
 

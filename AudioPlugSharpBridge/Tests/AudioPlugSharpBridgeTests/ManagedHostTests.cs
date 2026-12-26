@@ -100,6 +100,42 @@ public sealed unsafe class ManagedHostTests : IDisposable
         return ends;
     }
 
+    private static int _restartRequests;
+
+    [UnmanagedCallersOnly]
+    private static int CountRestartRequest(void* context)
+    {
+        _restartRequests++;
+
+        return AbiResult.Ok;
+    }
+
+    [Fact]
+    public void RestartRequests_AreForwardedOnTheMainThread_CombinedFromOthers()
+    {
+        _vtable->StructSize = (uint)sizeof(HostApiVTable);
+        _vtable->RequestRestart = &CountRestartRequest;
+        var host = new ManagedHost(new HostApiProxy(_vtable));
+        host.Attach(_plugin);
+        _restartRequests = 0;
+
+        host.RequestRestart();
+        Assert.Equal(1, _restartRequests);
+
+        var thread = new Thread(() =>
+        {
+            host.RequestRestart();
+            host.RequestRestart();
+        });
+        thread.Start();
+        thread.Join();
+        Assert.Equal(1, _restartRequests);
+
+        host.FlushEditorRequests();
+        host.FlushEditorRequests();
+        Assert.Equal(2, _restartRequests);
+    }
+
     private static int _stateChanges;
 
     [UnmanagedCallersOnly]

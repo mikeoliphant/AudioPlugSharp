@@ -37,6 +37,8 @@ Set **PluginID** in your plugin's constructor to a unique name such as **com.myc
 ## Latency
 If your plugin delays the sound, set **LatencySamples** in **InitializeProcessing**, so DAWs can compensate for it. You can change it later (but not from **Process**): the DAW then restarts your plugin's processing. While bypassed, the plugin should still delay the sound by that much.
 
+If something else needs **InitializeProcessing** to run again, call **Host.RequestRestart()** (not from **Process**).
+
 ## State
 What your plugin saves besides its parameters goes in a class derived from **AudioPluginSaveState** (set **SaveStateData** in the constructor). When something in it changes, such as a loaded file, call **Host.StateChanged()** once, so the DAW knows that the project needs saving. Parameters don't need it.
 

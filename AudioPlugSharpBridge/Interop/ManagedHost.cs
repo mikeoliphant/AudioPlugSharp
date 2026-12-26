@@ -300,6 +300,7 @@ internal sealed unsafe class ManagedHost : IAudioHost
         FlushLatencyChange();
         FlushParameterChanges();
         FlushStateChange();
+        FlushRestartRequest();
     }
 
     /// <summary>
@@ -315,6 +316,7 @@ internal sealed unsafe class ManagedHost : IAudioHost
         FlushParameterChanges();
         FlushStateChange();
         IsEditorFullscreen = false;
+        FlushRestartRequest();
     }
 
     private void FlushEdits()
@@ -429,6 +431,28 @@ internal sealed unsafe class ManagedHost : IAudioHost
     private void ForwardStateChange()
     {
         try { _native.StateChanged(); }
+        catch (AbiCallException) { /* not supported by this adapter */ }
+    }
+
+    // ---- IAudioHost: restart (any thread but the audio thread) ----------------------------------
+
+    // Requested on another thread, and not forwarded yet (FlushEditorRequests)
+    private int _restartPending;
+
+    public void RequestRestart()
+    {
+        if (Environment.CurrentManagedThreadId == _mainThreadId) ForwardRestartRequest();
+        else Volatile.Write(ref _restartPending, 1);
+    }
+
+    private void FlushRestartRequest()
+    {
+        if (Interlocked.Exchange(ref _restartPending, 0) != 0) ForwardRestartRequest();
+    }
+
+    private void ForwardRestartRequest()
+    {
+        try { _native.RequestRestart(); }
         catch (AbiCallException) { /* not supported by this adapter */ }
     }
 

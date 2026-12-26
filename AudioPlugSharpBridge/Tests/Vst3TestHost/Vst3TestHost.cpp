@@ -720,7 +720,7 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
                 if (t.name == "UILayout Test" && paramCount == 3) {
                     auto& handler = inst->handler;
                     const int restarts = handler.restarts, edits = handler.total(), marks = handler.dirtyMarks;
-                    inst->controller->setParamNormalized(params[2].id, 1.0 / 3);
+                    inst->controller->setParamNormalized(params[2].id, 0.25);
                     check(handler.restarts == restarts + 1 && handler.lastRestartFlags == kParamValuesChanged,
                           "values the plugin sets are reported once");
                     check(handler.total() == edits, "and not as edits");
@@ -732,9 +732,12 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
                     std::printf("    peak after the preset: %.3f\n", audio.peak());
                     check(std::fabs(audio.peak() - 0.1256) < 0.002, "the DSP has the value the plugin set");
                     // Mark changes something in the state that isn't a parameter
-                    inst->controller->setParamNormalized(params[2].id, 1.0);
+                    inst->controller->setParamNormalized(params[2].id, 0.75);
                     check(handler.dirtyMarks == marks + 2 && handler.restarts == restarts + 1,
                           "a change in the state marks it dirty, once");
+                    inst->controller->setParamNormalized(params[2].id, 1.0);
+                    check(handler.restarts == restarts + 2 && handler.lastRestartFlags == kIoChanged,
+                          "a restart request reaches the host, once");
                     inst->controller->setParamNormalized(params[2].id, 0.0); // as it was
                     inst->controller->setParamNormalized(params[0].id, 0.5);
                     proc.params.add(params[0].id, 0, 0.5);

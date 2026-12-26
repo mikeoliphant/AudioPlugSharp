@@ -130,6 +130,7 @@ protected:
     PortBuffers inputBuffers_;
     PortBuffers outputBuffers_;
 
+    std::atomic<bool> latencyChanged_{false};   // for the host, while active. Any thread.
     std::atomic<bool> restartRequested_{false};
     std::atomic<uint32_t> paramChanges_{0}; // aps_param_changes, for the host. Any thread.
     std::atomic<bool> stateChanged_{false};  // for the host. Any thread.
@@ -159,6 +160,7 @@ private:
     void readGuiSize();
     bool isOutputOf(const void* input, const aps_process_data& data, uint32_t inputPort, uint32_t channel) const;
     void reportEdits();
+    void reportRestart();
     void reportMessages();
 
     PluginHost& owner_;

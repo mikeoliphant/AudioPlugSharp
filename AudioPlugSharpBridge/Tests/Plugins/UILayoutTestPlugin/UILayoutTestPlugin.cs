@@ -99,12 +99,13 @@ namespace UILayoutTestPlugin
             };
 
             // Quiet and Loud set the gain, as values and not as edits (SetParameterValues): the test hosts check that they
-            // hear of it once, and that the sound follows. Mark changes only the state (StateChanged).
+            // hear of it once, and that the sound follows. Mark changes only the state (StateChanged),
+            // and Restart asks for a restart.
             AddParameter(preset = new ChoiceParameter
             {
                 ID = "preset",
                 Name = "Preset",
-                Choices = new[] { "None", "Quiet", "Loud", "Mark" },
+                Choices = new[] { "None", "Quiet", "Loud", "Mark", "Restart" },
             });
 
             preset.PropertyChanged += (sender, e) =>
@@ -124,6 +125,13 @@ namespace UILayoutTestPlugin
                 ((UILayoutTestSaveState)SaveStateData).Marks++;
 
                 Host.StateChanged();
+
+                return;
+            }
+
+            if (number == 4)
+            {
+                Host.RequestRestart();
 
                 return;
             }

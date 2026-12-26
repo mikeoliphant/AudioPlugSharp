@@ -45,6 +45,7 @@ internal sealed unsafe partial class HostApiProxy : global::AudioPlugSharpBridge
     public bool SupportsLatencyChanged => _api.LatencyChanged != null;
     public bool SupportsParametersChanged => _api.ParametersChanged != null;
     public bool SupportsStateChanged => _api.StateChanged != null;
+    public bool SupportsRequestRestart => _api.RequestRestart != null;
 
     /// <summary>[main] Static description of the host.</summary>
     public global::AudioPlugSharpBridge.HostInfo GetInfo()
@@ -149,6 +150,16 @@ internal sealed unsafe partial class HostApiProxy : global::AudioPlugSharpBridge
         if (__fn == null) return;
         {
             AbiResult.ThrowIfFailed(__fn(_api.Ctx), "StateChanged");
+        }
+    }
+
+    /// <summary>[main] The plugin wants to be deactivated and activated again. The host may do it later.</summary>
+    public void RequestRestart()
+    {
+        var __fn = _api.RequestRestart;
+        if (__fn == null) return;
+        {
+            AbiResult.ThrowIfFailed(__fn(_api.Ctx), "RequestRestart");
         }
     }
 }

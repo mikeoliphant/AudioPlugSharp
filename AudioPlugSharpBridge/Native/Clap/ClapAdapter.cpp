@@ -305,6 +305,9 @@ public:
     void stateChanged() override {
         if (hostState_) hostState_->mark_dirty(host_);
     }
+    void requestRestart() override {
+        if (active_) host_->request_restart(host_);
+    }
 
 private:
     static Instance* self(const clap_plugin_t* p) { return static_cast<Instance*>(p->plugin_data); }

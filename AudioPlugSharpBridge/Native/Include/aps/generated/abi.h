@@ -309,6 +309,9 @@ typedef struct aps_host_api {
 
     /* [main] [optional] Something in the plugin's state, other than its parameters, changed: it needs saving. */
     aps_result (APS_CALL *state_changed)(void* ctx);
+
+    /* [main] [optional] The plugin wants to be deactivated and activated again. The host may do it later. */
+    aps_result (APS_CALL *request_restart)(void* ctx);
 } aps_host_api;
 
 /* Layout checks: these values were computed by the generator and are verified on the C# side too. */
@@ -414,7 +417,7 @@ APS_ABI_ASSERT(offsetof(aps_plugin_api, set_editor_scale) == 184, "aps_plugin_ap
 APS_ABI_ASSERT(offsetof(aps_plugin_api, get_editor_scale) == 192, "aps_plugin_api.get_editor_scale offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, get_latency) == 200, "aps_plugin_api.get_latency offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, parse_param) == 208, "aps_plugin_api.parse_param offset");
-APS_ABI_ASSERT(sizeof(aps_host_api) == 96, "aps_host_api size");
+APS_ABI_ASSERT(sizeof(aps_host_api) == 104, "aps_host_api size");
 APS_ABI_ASSERT(offsetof(aps_host_api, struct_size) == 0, "aps_host_api.struct_size offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, abi_version) == 4, "aps_host_api.abi_version offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, ctx) == 8, "aps_host_api.ctx offset");
@@ -428,6 +431,7 @@ APS_ABI_ASSERT(offsetof(aps_host_api, set_editor_fullscreen) == 64, "aps_host_ap
 APS_ABI_ASSERT(offsetof(aps_host_api, latency_changed) == 72, "aps_host_api.latency_changed offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, parameters_changed) == 80, "aps_host_api.parameters_changed offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, state_changed) == 88, "aps_host_api.state_changed offset");
+APS_ABI_ASSERT(offsetof(aps_host_api, request_restart) == 96, "aps_host_api.request_restart offset");
 
 #ifdef __cplusplus
 }

@@ -47,12 +47,14 @@ public:
         if (aps::hasFlag(changes, aps::ParamChanges::Text)) ++textChanges;
     }
     void stateChanged() override { ++stateChanges; }
+    void requestRestart() override { restartWanted = true; ++restartRequests; }
 
     int open = 0;
     int edits = 0;
     int valueChanges = 0;
     int textChanges = 0;
     int stateChanges = 0;
+    int restartRequests = 0;
     bool restartWanted = false;
 };
 
@@ -309,7 +311,8 @@ void testSetParams(pluginhost::PluginHost& host, const aps::PluginApi& plugin, A
     std::printf("  %d of %u parameters don't keep the value they're given\n", notSet, count);
 }
 
-// AudioPlugSharp's UILayoutTestPlugin: its Preset sets the gain to -12 dB by itself (Quiet), or changes only the state (Mark)
+// AudioPlugSharp's UILayoutTestPlugin: its Preset sets the gain to -12 dB by itself (Quiet), changes only the state (Mark),
+// or asks for a restart (Restart)
 void testPreset(pluginhost::PluginHost& host, const aps::PluginApi& plugin, Audio& audio, const ToolHost& toolHost) {
     const int changes = toolHost.valueChanges;
     const int edits = toolHost.edits;
@@ -321,7 +324,7 @@ void testPreset(pluginhost::PluginHost& host, const aps::PluginApi& plugin, Audi
         }
     };
 
-    plugin.setParamNormalized(2, 1.0 / 3);
+    plugin.setParamNormalized(2, 0.25);
     run(10);
 
     check(toolHost.valueChanges == changes + 1 && toolHost.edits == edits, "values the plugin sets are reported once, not as edits");
@@ -333,9 +336,15 @@ void testPreset(pluginhost::PluginHost& host, const aps::PluginApi& plugin, Audi
 
     const int stateChanges = toolHost.stateChanges;
 
-    plugin.setParamNormalized(2, 1);
+    plugin.setParamNormalized(2, 0.75);
     run(10);
     check(toolHost.stateChanges == stateChanges + 1 && toolHost.valueChanges == changes + 1, "a change in the state is reported once");
+
+    const int restarts = toolHost.restartRequests;
+
+    plugin.setParamNormalized(2, 1);
+    run(10);
+    check(toolHost.restartRequests == restarts + 1, "a restart request is reported once");
 }
 
 void testState(pluginhost::PluginHost& host, const aps::PluginApi& plugin, const std::filesystem::path& file,

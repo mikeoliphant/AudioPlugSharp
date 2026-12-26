@@ -288,6 +288,7 @@ aps_result HostedPlugin::setActive(bool active) {
 bool HostedPlugin::activate() {
     if (active_) return true;
 
+    latencyChanged_ = false;
     restartRequested_ = false;
     active_ = startPlugin();
 
@@ -577,8 +578,21 @@ void HostedPlugin::runMainThread() {
 
     if (stateChanged_.exchange(false) && host_.state_changed) host_.state_changed(host_.ctx);
 
-    // The nearest the ABI has to a restart request. Last: the host may do it from inside the call.
-    if (restartRequested_.exchange(false) && hostActive_ && host_.latency_changed) host_.latency_changed(host_.ctx);
+    reportRestart();
+}
+
+// Last: the host may restart the plugin from inside the call
+void HostedPlugin::reportRestart() {
+    const bool restart = restartRequested_.exchange(false);
+    const bool newLatency = latencyChanged_.exchange(false);
+
+    if (!hostActive_ || (!restart && !newLatency)) return;
+
+    // The host reads the latency again after a restart
+    if (restart && host_.request_restart && host_.request_restart(host_.ctx) != APS_NOT_SUPPORTED) return;
+
+    // Also for a host without restart requests: it restarts the plugin for this too
+    if (host_.latency_changed) host_.latency_changed(host_.ctx);
 }
 
 void HostedPlugin::reportMessages() {
