@@ -148,7 +148,6 @@ private:
     PendingValues toController_;
     PendingValues toHost_; // edits made on other threads than the main one
     std::atomic<int32_t> restartFlags_{0};
-    std::atomic<bool> stateChanged_{false};
     uint32_t startedLatency_ = 0;
     bool reportedOutputValues_ = false;
     std::atomic<bool> hasOutputValues_{false};

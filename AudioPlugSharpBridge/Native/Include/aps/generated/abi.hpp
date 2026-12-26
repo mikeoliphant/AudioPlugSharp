@@ -570,6 +570,9 @@ public:
 
     // [main] [optional] The plugin changed its parameters by itself (not an edit): the host reads them again. The plugin's processing has the values already.
     virtual void parametersChanged(ParamChanges changes) { (void)changes; throw NotSupported{}; }
+
+    // [main] [optional] Something in the plugin's state, other than its parameters, changed: it needs saving.
+    virtual void stateChanged() { throw NotSupported{}; }
 };
 
 namespace detail
@@ -677,6 +680,17 @@ namespace detail
             catch (const NotSupported&) { return APS_NOT_SUPPORTED; }
             catch (...) { return APS_EXCEPTION; }
         }
+        static aps_result APS_CALL stateChanged(void* ctx) noexcept
+        {
+            try
+            {
+                auto& impl = *static_cast<HostApi*>(ctx);
+                impl.stateChanged();
+                return APS_OK;
+            }
+            catch (const NotSupported&) { return APS_NOT_SUPPORTED; }
+            catch (...) { return APS_EXCEPTION; }
+        }
     };
 }
 
@@ -695,6 +709,7 @@ inline aps_host_api makeHostApi(HostApi& impl) noexcept
     api.set_editor_fullscreen = &detail::HostApiThunks::setEditorFullscreen;
     api.latency_changed = &detail::HostApiThunks::latencyChanged;
     api.parameters_changed = &detail::HostApiThunks::parametersChanged;
+    api.state_changed = &detail::HostApiThunks::stateChanged;
     return api;
 }
 

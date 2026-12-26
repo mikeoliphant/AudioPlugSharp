@@ -416,4 +416,7 @@ internal interface IHostContract
     /// the values already.
     /// </summary>
     [MainThread, OptionalMember] void ParametersChanged(ParamChanges changes);
+
+    /// <summary>Something in the plugin's state, other than its parameters, changed: it needs saving.</summary>
+    [MainThread, OptionalMember] void StateChanged();
 }

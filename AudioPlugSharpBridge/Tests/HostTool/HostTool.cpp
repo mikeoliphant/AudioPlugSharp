@@ -46,11 +46,13 @@ public:
         if (aps::hasFlag(changes, aps::ParamChanges::Values)) ++valueChanges;
         if (aps::hasFlag(changes, aps::ParamChanges::Text)) ++textChanges;
     }
+    void stateChanged() override { ++stateChanges; }
 
     int open = 0;
     int edits = 0;
     int valueChanges = 0;
     int textChanges = 0;
+    int stateChanges = 0;
     bool restartWanted = false;
 };
 
@@ -307,7 +309,7 @@ void testSetParams(pluginhost::PluginHost& host, const aps::PluginApi& plugin, A
     std::printf("  %d of %u parameters don't keep the value they're given\n", notSet, count);
 }
 
-// AudioPlugSharp's UILayoutTestPlugin: its Preset (Quiet) sets the gain to -12 dB by itself
+// AudioPlugSharp's UILayoutTestPlugin: its Preset sets the gain to -12 dB by itself (Quiet), or changes only the state (Mark)
 void testPreset(pluginhost::PluginHost& host, const aps::PluginApi& plugin, Audio& audio, const ToolHost& toolHost) {
     const int changes = toolHost.valueChanges;
     const int edits = toolHost.edits;
@@ -319,7 +321,7 @@ void testPreset(pluginhost::PluginHost& host, const aps::PluginApi& plugin, Audi
         }
     };
 
-    plugin.setParamNormalized(2, 0.5);
+    plugin.setParamNormalized(2, 1.0 / 3);
     run(10);
 
     check(toolHost.valueChanges == changes + 1 && toolHost.edits == edits, "values the plugin sets are reported once, not as edits");
@@ -328,6 +330,12 @@ void testPreset(pluginhost::PluginHost& host, const aps::PluginApi& plugin, Audi
     audio.peak = 0;
     run(10);
     check(std::abs(audio.peak - 0.25f * 0.2512f) < 0.001f, "the sound has it (peak " + std::to_string(audio.peak) + ")");
+
+    const int stateChanges = toolHost.stateChanges;
+
+    plugin.setParamNormalized(2, 1);
+    run(10);
+    check(toolHost.stateChanges == stateChanges + 1 && toolHost.valueChanges == changes + 1, "a change in the state is reported once");
 }
 
 void testState(pluginhost::PluginHost& host, const aps::PluginApi& plugin, const std::filesystem::path& file,
@@ -366,6 +374,10 @@ void testState(pluginhost::PluginHost& host, const aps::PluginApi& plugin, const
 
         return std::abs(expected[i] - loaded[i]) > 0.001;
     });
+
+    if (plugin.getInfo()->name == "UILayout Test") {
+        check(secondHost.stateChanges == 0 && secondHost.valueChanges == 0, "loading a state isn't reported as a change");
+    }
 
     // Not a check: Surge XT Effects loads its state without updating the values it reports, with plain CLAP calls too
     std::printf("  %d of %u values differ from the first instance's\n", different, count);
@@ -427,7 +439,8 @@ int test(const std::filesystem::path& file, std::string id) {
     std::printf("Setting parameters\n");
     testSetParams(host, *plugin, audio, count);
     std::printf("  %d edits reported by the plugin%s\n", toolHost.edits, toolHost.restartWanted ? ", which wants a restart" : "");
-    std::printf("  values changed by the plugin %d times, names or texts %d times\n", toolHost.valueChanges, toolHost.textChanges);
+    std::printf("  values changed by the plugin %d times, names or texts %d times; its state %d times\n", toolHost.valueChanges, toolHost.textChanges,
+                toolHost.stateChanges);
     check(toolHost.open == 0, "no edit left open");
 
     std::printf("State\n");

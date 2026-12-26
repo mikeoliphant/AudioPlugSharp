@@ -59,6 +59,8 @@ namespace UILayoutTestPlugin
 
             SampleFormatsSupported = EAudioBitsPerSample.Bits32;
 
+            SaveStateData = new UILayoutTestSaveState();
+
             EditorWidth = 320;
             EditorHeight = 160;
         }
@@ -96,13 +98,13 @@ namespace UILayoutTestPlugin
                     UpdateLatency();
             };
 
-            // Choosing one sets the gain, as values and not as edits (SetParameterValues): the test hosts check that they
-            // hear of it once, and that the sound follows
+            // Quiet and Loud set the gain, as values and not as edits (SetParameterValues): the test hosts check that they
+            // hear of it once, and that the sound follows. Mark changes only the state (StateChanged).
             AddParameter(preset = new ChoiceParameter
             {
                 ID = "preset",
                 Name = "Preset",
-                Choices = new[] { "None", "Quiet", "Loud" },
+                Choices = new[] { "None", "Quiet", "Loud", "Mark" },
             });
 
             preset.PropertyChanged += (sender, e) =>
@@ -116,6 +118,15 @@ namespace UILayoutTestPlugin
         {
             if (number == 0)
                 return;
+
+            if (number == 3)
+            {
+                ((UILayoutTestSaveState)SaveStateData).Marks++;
+
+                Host.StateChanged();
+
+                return;
+            }
 
             SetParameterValues(delegate
             {
@@ -348,5 +359,11 @@ namespace UILayoutTestPlugin
             slider.Update();
             gainText.Update();
         }
+    }
+
+    /// <summary>State that isn't a parameter: how often the Mark preset was chosen</summary>
+    public class UILayoutTestSaveState : AudioPluginSaveState
+    {
+        public int Marks { get; set; }
     }
 }

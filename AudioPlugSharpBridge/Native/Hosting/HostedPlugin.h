@@ -132,6 +132,7 @@ protected:
 
     std::atomic<bool> restartRequested_{false};
     std::atomic<uint32_t> paramChanges_{0}; // aps_param_changes, for the host. Any thread.
+    std::atomic<bool> stateChanged_{false};  // for the host. Any thread.
     std::atomic<uint32_t> eventsDropped_{0};
 
     bool guiOpen_ = false;

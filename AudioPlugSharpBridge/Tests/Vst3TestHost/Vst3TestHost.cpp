@@ -108,8 +108,8 @@ struct HostApplication final : IHostApplication {
 HostApplication gHostApp;
 
 // Records the plugin's edits (gesture begin / values / end).
-struct ComponentHandler final : IComponentHandler {
-    int begins = 0, ends = 0, performs = 0, restarts = 0;
+struct ComponentHandler final : IComponentHandler, IComponentHandler2 {
+    int begins = 0, ends = 0, performs = 0, restarts = 0, dirtyMarks = 0;
     int32 lastRestartFlags = 0;
     ParamID lastId = 0;
     double lastValue = -1;
@@ -133,9 +133,19 @@ struct ComponentHandler final : IComponentHandler {
         lastRestartFlags = flags;
         return kResultOk;
     }
+    tresult PLUGIN_API setDirty(TBool state) override { onCall(); if (state) ++dirtyMarks; return kResultOk; }
+    tresult PLUGIN_API requestOpenEditor(FIDString) override { return kResultFalse; }
+    tresult PLUGIN_API startGroupEdit() override { return kResultOk; }
+    tresult PLUGIN_API finishGroupEdit() override { return kResultOk; }
     int total() const { return begins + ends + performs; }
     void clear() { begins = ends = performs = 0; lastValue = -1; }
-    TEST_QUERY_INTERFACE(IComponentHandler)
+    tresult PLUGIN_API queryInterface(const TUID id, void** obj) override {
+        QUERY_INTERFACE(id, obj, FUnknown::iid, IComponentHandler)
+        QUERY_INTERFACE(id, obj, IComponentHandler::iid, IComponentHandler)
+        QUERY_INTERFACE(id, obj, IComponentHandler2::iid, IComponentHandler2)
+        *obj = nullptr;
+        return kNoInterface;
+    }
     TEST_NO_REFCOUNT
 };
 
@@ -709,17 +719,22 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
                 // UILayout Test's Preset (Quiet) sets the gain to -12 dB, as a value and not as an edit
                 if (t.name == "UILayout Test" && paramCount == 3) {
                     auto& handler = inst->handler;
-                    const int restarts = handler.restarts, edits = handler.total();
-                    inst->controller->setParamNormalized(params[2].id, 0.5);
+                    const int restarts = handler.restarts, edits = handler.total(), marks = handler.dirtyMarks;
+                    inst->controller->setParamNormalized(params[2].id, 1.0 / 3);
                     check(handler.restarts == restarts + 1 && handler.lastRestartFlags == kParamValuesChanged,
                           "values the plugin sets are reported once");
                     check(handler.total() == edits, "and not as edits");
+                    check(handler.dirtyMarks == marks + 1, "and mark the state dirty");
                     String128 text{};
                     inst->controller->getParamStringByValue(params[0].id, inst->controller->getParamNormalized(params[0].id), text);
                     check(narrow(text) == "-12.0dB", "getParamNormalized has the value the plugin set");
                     proc.run(inst->processor, 10);
                     std::printf("    peak after the preset: %.3f\n", audio.peak());
                     check(std::fabs(audio.peak() - 0.1256) < 0.002, "the DSP has the value the plugin set");
+                    // Mark changes something in the state that isn't a parameter
+                    inst->controller->setParamNormalized(params[2].id, 1.0);
+                    check(handler.dirtyMarks == marks + 2 && handler.restarts == restarts + 1,
+                          "a change in the state marks it dirty, once");
                     inst->controller->setParamNormalized(params[2].id, 0.0); // as it was
                     inst->controller->setParamNormalized(params[0].id, 0.5);
                     proc.params.add(params[0].id, 0, 0.5);

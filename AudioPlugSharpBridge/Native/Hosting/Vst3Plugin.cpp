@@ -926,8 +926,6 @@ void Vst3Plugin::doMainThreadWork() {
 
     if (const int32 flags = restartFlags_.exchange(0)) handleRestart(flags);
 
-    if (stateChanged_.exchange(false)) logGap("state changed (setDirty)");
-
     if (hasOutputValues_ && !std::exchange(reportedOutputValues_, true)) {
         logGap("values the plugin's audio side reports (meters, for example)");
     }

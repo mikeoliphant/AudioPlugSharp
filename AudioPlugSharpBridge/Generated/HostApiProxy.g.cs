@@ -44,6 +44,7 @@ internal sealed unsafe partial class HostApiProxy : global::AudioPlugSharpBridge
     public bool SupportsSetEditorFullscreen => _api.SetEditorFullscreen != null;
     public bool SupportsLatencyChanged => _api.LatencyChanged != null;
     public bool SupportsParametersChanged => _api.ParametersChanged != null;
+    public bool SupportsStateChanged => _api.StateChanged != null;
 
     /// <summary>[main] Static description of the host.</summary>
     public global::AudioPlugSharpBridge.HostInfo GetInfo()
@@ -138,6 +139,16 @@ internal sealed unsafe partial class HostApiProxy : global::AudioPlugSharpBridge
         if (__fn == null) return;
         {
             AbiResult.ThrowIfFailed(__fn(_api.Ctx, changes), "ParametersChanged");
+        }
+    }
+
+    /// <summary>[main] Something in the plugin&apos;s state, other than its parameters, changed: it needs saving.</summary>
+    public void StateChanged()
+    {
+        var __fn = _api.StateChanged;
+        if (__fn == null) return;
+        {
+            AbiResult.ThrowIfFailed(__fn(_api.Ctx), "StateChanged");
         }
     }
 }

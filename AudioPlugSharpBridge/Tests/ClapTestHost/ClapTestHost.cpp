@@ -581,6 +581,11 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
         check(std::fabs(audio.peak() - 0.1256f) < 0.002f, "the DSP has the value the plugin set");
         check(out.count(CLAP_EVENT_PARAM_VALUE) == 0 && out.count(CLAP_EVENT_PARAM_GESTURE_BEGIN) == 0 &&
               host.flushRequests == flushesBefore, "and it isn't reported as an edit");
+        // Mark changes something in the state that isn't a parameter
+        const int marksBefore = host.dirtyMarks;
+        host.rescans = 0;
+        setPreset(3);
+        check(host.dirtyMarks == marksBefore + 1 && host.rescans == 0, "a change in the state marks it dirty, once");
         in.add(paramEvent(0, infos[0].id, 0.75)); // as it was
         setPreset(0);
     }

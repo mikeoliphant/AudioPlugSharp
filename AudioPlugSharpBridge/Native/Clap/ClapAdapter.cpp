@@ -302,6 +302,9 @@ public:
         }
         if (hostParams_ && flags) hostParams_->rescan(host_, flags);
     }
+    void stateChanged() override {
+        if (hostState_) hostState_->mark_dirty(host_);
+    }
 
 private:
     static Instance* self(const clap_plugin_t* p) { return static_cast<Instance*>(p->plugin_data); }

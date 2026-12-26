@@ -575,6 +575,8 @@ void HostedPlugin::runMainThread() {
         host_.parameters_changed(host_.ctx, static_cast<aps_param_changes>(changes));
     }
 
+    if (stateChanged_.exchange(false) && host_.state_changed) host_.state_changed(host_.ctx);
+
     // The nearest the ABI has to a restart request. Last: the host may do it from inside the call.
     if (restartRequested_.exchange(false) && hostActive_ && host_.latency_changed) host_.latency_changed(host_.ctx);
 }

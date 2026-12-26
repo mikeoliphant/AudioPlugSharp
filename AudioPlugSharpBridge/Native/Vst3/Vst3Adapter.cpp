@@ -838,6 +838,16 @@ public:
                 if (auto info = api_->getParamInfo(i)) params_[i].name = info.value.name;
         }
         if (handler_ && flags) handler_->restartComponent(flags);
+        // CLAP says that new values imply a changed state; VST3 doesn't
+        if (flags & kParamValuesChanged) stateChanged();
+    }
+    void stateChanged() override {
+        if (!handler_) return;
+        IComponentHandler2* handler2 = nullptr;
+        if (handler_->queryInterface(IComponentHandler2::iid, reinterpret_cast<void**>(&handler2)) == kResultOk && handler2) {
+            handler2->setDirty(true);
+            handler2->release();
+        }
     }
 
     // ---- editor (UI thread; called by View) -------------------------------------------------------------

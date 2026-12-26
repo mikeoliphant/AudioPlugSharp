@@ -299,6 +299,7 @@ internal sealed unsafe class ManagedHost : IAudioHost
         if (fullscreen != NoRequest) ApplyFullscreen(fullscreen != 0);
         FlushLatencyChange();
         FlushParameterChanges();
+        FlushStateChange();
     }
 
     /// <summary>
@@ -312,6 +313,7 @@ internal sealed unsafe class ManagedHost : IAudioHost
         FlushEdits();
         FlushLatencyChange();
         FlushParameterChanges();
+        FlushStateChange();
         IsEditorFullscreen = false;
     }
 
@@ -402,6 +404,31 @@ internal sealed unsafe class ManagedHost : IAudioHost
     private void ForwardParameterChanges(ParameterChanges changes)
     {
         try { _native.ParametersChanged((ParamChanges)(uint)changes); }
+        catch (AbiCallException) { /* not supported by this adapter */ }
+    }
+
+    // ---- IAudioHost: the plugin's state changed (any thread but the audio thread) ---------------
+
+    // Changed on another thread, and not forwarded yet (FlushEditorRequests)
+    private int _stateChangePending;
+
+    // Not while the plugin is initialized or loads its state, like ParametersChanged
+    public void StateChanged()
+    {
+        if (!EditsEnabled) return;
+
+        if (Environment.CurrentManagedThreadId == _mainThreadId) ForwardStateChange();
+        else Volatile.Write(ref _stateChangePending, 1);
+    }
+
+    private void FlushStateChange()
+    {
+        if (Interlocked.Exchange(ref _stateChangePending, 0) != 0) ForwardStateChange();
+    }
+
+    private void ForwardStateChange()
+    {
+        try { _native.StateChanged(); }
         catch (AbiCallException) { /* not supported by this adapter */ }
     }
 

@@ -73,7 +73,7 @@ struct ClapPlugin::HostThunks {
         };
 
         static const clap_host_state_t state{
-            [](const clap_host_t* host) { self(host).logGap("state changed (mark_dirty)"); },
+            [](const clap_host_t* host) { self(host).stateChanged_ = true; },
         };
 
         // CLAP allows a change only while the plugin is being activated, and the ABI's host reads the latency after that

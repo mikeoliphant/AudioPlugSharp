@@ -586,6 +586,7 @@ public unsafe class NativePlugin : AudioPluginBase, IDisposable
         EndEdit = &HostEndEdit,
         LatencyChanged = &HostLatencyChanged,
         ParametersChanged = &HostParametersChanged,
+        StateChanged = &HostStateChanged,
     };
 
     static NativePlugin From(void* context) => (NativePlugin)GCHandle.FromIntPtr((nint)context).Target!;
@@ -641,6 +642,9 @@ public unsafe class NativePlugin : AudioPluginBase, IDisposable
 
         plugin.Host?.ParametersChanged((ParameterChanges)(uint)changes);
     });
+
+    [UnmanagedCallersOnly]
+    static int HostStateChanged(void* context) => Guard(context, plugin => plugin.Host?.StateChanged());
 
     // Also a restart request (ClapPlugin): the next idle does it
     [UnmanagedCallersOnly]

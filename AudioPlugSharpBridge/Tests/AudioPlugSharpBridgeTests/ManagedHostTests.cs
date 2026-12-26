@@ -100,6 +100,46 @@ public sealed unsafe class ManagedHostTests : IDisposable
         return ends;
     }
 
+    private static int _stateChanges;
+
+    [UnmanagedCallersOnly]
+    private static int CountStateChange(void* context)
+    {
+        _stateChanges++;
+
+        return AbiResult.Ok;
+    }
+
+    [Fact]
+    public void StateChanges_AreForwardedOnTheMainThread_CombinedFromOthers()
+    {
+        _vtable->StructSize = (uint)sizeof(HostApiVTable);
+        _vtable->StateChanged = &CountStateChange;
+        var host = new ManagedHost(new HostApiProxy(_vtable)) { EditsEnabled = true };
+        host.Attach(_plugin);
+        _stateChanges = 0;
+
+        host.StateChanged();
+        Assert.Equal(1, _stateChanges);
+
+        var thread = new Thread(() =>
+        {
+            host.StateChanged();
+            host.StateChanged();
+        });
+        thread.Start();
+        thread.Join();
+        Assert.Equal(1, _stateChanges);
+
+        host.FlushEditorRequests();
+        host.FlushEditorRequests();
+        Assert.Equal(2, _stateChanges);
+
+        host.EditsEnabled = false; // while the plugin is initialized, or loads its state
+        host.StateChanged();
+        Assert.Equal(2, _stateChanges);
+    }
+
     [Fact]
     public void MidiEvents_SplitTheBlockAtTheirOffsets()
     {

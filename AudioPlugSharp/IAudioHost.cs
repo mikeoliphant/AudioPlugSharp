@@ -58,6 +58,14 @@ namespace AudioPlugSharp
         {
         }
 
+        /// <summary>
+        /// Something in the plugin's saved state, other than its parameters, changed: the project needs saving. Call it
+        /// once, when the change is finished. Not from the audio thread. Hosts that don't support it ignore it.
+        /// </summary>
+        void StateChanged()
+        {
+        }
+
         // Editor window services, for editors drawn into the window the host side provides (IAudioPluginEditor).
         // They may be called from any thread (for example an editor's own render thread); the host side applies
         // them on its UI thread, so the effect can come a frame later. Hosts that don't support them ignore them.
