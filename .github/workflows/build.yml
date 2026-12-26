@@ -124,6 +124,7 @@ jobs:
         }
         cd build/bin
         run ./BridgeTestHost
+        run ./HostTool
         for mode in 0 1; do
           export AUDIOPLUGSHARP_EDITOR_RENDER_THREAD=$mode
           run ./ClapTestHost

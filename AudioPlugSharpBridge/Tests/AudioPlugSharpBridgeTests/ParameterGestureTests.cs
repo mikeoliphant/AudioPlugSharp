@@ -4,35 +4,37 @@ using Xunit;
 
 namespace AudioPlugSharpBridgeTests;
 
+/// <summary>Records what a plugin reports to its host.</summary>
+class RecordingHost : IAudioHost
+{
+    public readonly List<string> Calls = new();
+
+    public double SampleRate => 48000;
+    public uint MaxAudioBufferSize => 256;
+    public uint CurrentAudioBufferSize => 256;
+    public EAudioBitsPerSample BitsPerSample => EAudioBitsPerSample.Bits32;
+    public double BPM => 120;
+    public long CurrentProjectSample => 0;
+    public bool IsPlaying => false;
+    public void SendNoteOn(int channel, int noteNumber, float velocity, int sampleOffset) { }
+    public void SendNoteOff(int channel, int noteNumber, float velocity, int sampleOffset) { }
+    public void SendCC(int channel, int ccNumber, int ccValue, int sampleOffset) { }
+    public void SendPolyPressure(int channel, int noteNumber, float pressure, int sampleOffset) { }
+    public void ProcessAllEvents() { }
+    public int ProcessEvents() => 0;
+    public void BeginEdit(int parameter) => Calls.Add($"begin {parameter}");
+    public void PerformEdit(int parameter, double normalizedValue) => Calls.Add($"perform {parameter} {normalizedValue:0.###}");
+    public void EndEdit(int parameter) => Calls.Add($"end {parameter}");
+    public void LatencyChanged() => Calls.Add("latency");
+    public void ParametersChanged(ParameterChanges changes) => Calls.Add($"changed {changes}");
+}
+
 /// <summary>
 /// How parameter edits reach the host: one gesture per drag between BeginEdit()/EndEdit(), a gesture of its own for
 /// a lone edit, and nothing for values that come from the host.
 /// </summary>
 public class ParameterGestureTests
 {
-    class RecordingHost : IAudioHost
-    {
-        public readonly List<string> Calls = new();
-
-        public double SampleRate => 48000;
-        public uint MaxAudioBufferSize => 256;
-        public uint CurrentAudioBufferSize => 256;
-        public EAudioBitsPerSample BitsPerSample => EAudioBitsPerSample.Bits32;
-        public double BPM => 120;
-        public long CurrentProjectSample => 0;
-        public bool IsPlaying => false;
-        public void SendNoteOn(int channel, int noteNumber, float velocity, int sampleOffset) { }
-        public void SendNoteOff(int channel, int noteNumber, float velocity, int sampleOffset) { }
-        public void SendCC(int channel, int ccNumber, int ccValue, int sampleOffset) { }
-        public void SendPolyPressure(int channel, int noteNumber, float pressure, int sampleOffset) { }
-        public void ProcessAllEvents() { }
-        public int ProcessEvents() => 0;
-        public void BeginEdit(int parameter) => Calls.Add($"begin {parameter}");
-        public void PerformEdit(int parameter, double normalizedValue) => Calls.Add($"perform {parameter} {normalizedValue:0.###}");
-        public void EndEdit(int parameter) => Calls.Add($"end {parameter}");
-        public void LatencyChanged() => Calls.Add("latency");
-    }
-
     static (RecordingHost host, DecibelParameter gain) Setup()
     {
         var plugin = new AudioPluginBase();

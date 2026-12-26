@@ -6,6 +6,19 @@ using System.Threading.Tasks;
 
 namespace AudioPlugSharp
 {
+    /// <summary>What changed about a plugin's parameters (<see cref="IAudioHost.ParametersChanged"/>).</summary>
+    [Flags]
+    public enum ParameterChanges
+    {
+        None = 0,
+
+        /// <summary>Their values</summary>
+        Values = 1,
+
+        /// <summary>Their names, or how their values are displayed</summary>
+        Text = 2,
+    }
+
     public interface IAudioHost
     {
         double SampleRate { get; }
@@ -33,6 +46,15 @@ namespace AudioPlugSharp
         /// Not from the audio thread. Hosts that don't compensate for latency ignore it.
         /// </summary>
         void LatencyChanged()
+        {
+        }
+
+        /// <summary>
+        /// The plugin changed its parameters by itself, and the host should read them again: not an edit, so hosts don't
+        /// record it as automation. For values, use <see cref="AudioPluginBase.SetParameterValues"/>, which calls this.
+        /// Not from the audio thread. Hosts that don't support it ignore it.
+        /// </summary>
+        void ParametersChanged(ParameterChanges changes)
         {
         }
 

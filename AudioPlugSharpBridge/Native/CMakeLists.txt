@@ -8,8 +8,10 @@ project(AudioPlugSharpBridge LANGUAGES CXX)
 #   bin/plugins/<Plugin>/<Plugin>.dll          (examples and test plugins)
 #   bin/clap/<Plugin>/<Plugin>.clap            (installable CLAP folder: adapter + plugin + bridge)
 #   bin/vst3/<Plugin>.vst3/Contents/<arch>/    (installable VST3 bundle: adapter + plugin + bridge)
-#   bin/BridgeTestHost[.exe], bin/ClapTestHost[.exe], bin/Vst3TestHost[.exe]
-# The format adapters are built by their folders (Clap/, Vst3/), from the shared parts defined here.
+#   bin/BridgeTestHost[.exe], bin/ClapTestHost[.exe], bin/Vst3TestHost[.exe], bin/HostTool[.exe]
+#   bin/AudioPlugSharpHostingNative.dll (.so)  (loads third-party plugins, for AudioPlugSharpHosting)
+# The format adapters are built by their folders (Clap/, Vst3/), from the shared parts defined here; Hosting/ is the other
+# side, loading plugins.
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -182,6 +184,7 @@ aps_warnings(BridgeTestHost)
 include(FetchContent)
 add_subdirectory(Clap)
 add_subdirectory(Vst3)
+add_subdirectory(Hosting)
 
 # ---------------------------------------------------------------------------
 # Stage the adapters in AudioPlugSharpBridge/bin/native/<rid>/: the AudioPlugSharpBridge package packs them from

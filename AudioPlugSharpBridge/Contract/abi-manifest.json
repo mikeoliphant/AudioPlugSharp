@@ -54,6 +54,14 @@
         "Warning": 2
       }
     },
+    "aps_param_changes": {
+      "underlying": "uint32_t",
+      "members": {
+        "None": 0,
+        "Text": 2,
+        "Values": 1
+      }
+    },
     "aps_param_flags": {
       "underlying": "uint32_t",
       "members": {
@@ -199,6 +207,12 @@
       {
         "name": "latency_changed",
         "signature": "aps_result(void* ctx)",
+        "thread": "main",
+        "optional": true
+      },
+      {
+        "name": "parameters_changed",
+        "signature": "aps_result(void* ctx, aps_param_changes changes)",
         "thread": "main",
         "optional": true
       }

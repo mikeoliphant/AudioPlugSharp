@@ -26,6 +26,8 @@ namespace UILayoutTestPlugin
         FloatAudioIOPort output;
         AudioPluginParameter gain;
         ChoiceParameter mode;
+        ChoiceParameter preset;
+        bool restoringState;
 
         // Output peak, written by the audio thread (as float bits) and read by the editor
         int peakBits;
@@ -93,6 +95,47 @@ namespace UILayoutTestPlugin
                 if (e.PropertyName == nameof(AudioPluginParameter.EditValue))
                     UpdateLatency();
             };
+
+            // Choosing one sets the gain, as values and not as edits (SetParameterValues): the test hosts check that they
+            // hear of it once, and that the sound follows
+            AddParameter(preset = new ChoiceParameter
+            {
+                ID = "preset",
+                Name = "Preset",
+                Choices = new[] { "None", "Quiet", "Loud" },
+            });
+
+            preset.PropertyChanged += (sender, e) =>
+            {
+                if ((e.PropertyName == nameof(AudioPluginParameter.EditValue)) && !restoringState)
+                    LoadPreset((int)preset.EditValue);
+            };
+        }
+
+        void LoadPreset(int number)
+        {
+            if (number == 0)
+                return;
+
+            SetParameterValues(delegate
+            {
+                gain.EditValue = (number == 1) ? -12 : 6;
+            });
+        }
+
+        // The state has the gain as well, which may have changed since the preset
+        public override void RestoreState(byte[] stateData)
+        {
+            restoringState = true;
+
+            try
+            {
+                base.RestoreState(stateData);
+            }
+            finally
+            {
+                restoringState = false;
+            }
         }
 
         public override void InitializeProcessing()

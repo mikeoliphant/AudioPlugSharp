@@ -22,7 +22,9 @@ namespace AudioPlugSharp
 
             foreach (AudioPluginParameter parameter in parameters)
             {
-                ParameterValues.Add(new AudioPluginSaveParameter { ID = parameter.ID, Value = parameter.ProcessValue });
+                double value = parameter.EditValueToProcess ? parameter.EditValue : parameter.ProcessValue;
+
+                ParameterValues.Add(new AudioPluginSaveParameter { ID = parameter.ID, Value = value });
             }
         }
 
@@ -36,6 +38,7 @@ namespace AudioPlugSharp
                     {
                         parameter.EditValue = saveParam.Value;
                         parameter.ProcessValue = saveParam.Value;
+                        parameter.EditValueToProcess = false;
 
                         break;
                     }

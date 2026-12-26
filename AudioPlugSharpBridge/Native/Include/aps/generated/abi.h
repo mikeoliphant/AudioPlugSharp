@@ -70,6 +70,12 @@ typedef int32_t aps_log_level;
 #define APS_LOG_LEVEL_WARNING ((aps_log_level)2)
 #define APS_LOG_LEVEL_ERROR ((aps_log_level)3)
 
+/* What the plugin changed about its parameters (IHostContract.ParametersChanged). */
+typedef uint32_t aps_param_changes;
+#define APS_PARAM_CHANGES_NONE ((aps_param_changes)0u)
+#define APS_PARAM_CHANGES_VALUES ((aps_param_changes)1u) /* Their values. */
+#define APS_PARAM_CHANGES_TEXT ((aps_param_changes)2u) /* Their names, or how their values are displayed. */
+
 /* What kind of values a parameter has. */
 typedef uint32_t aps_param_flags;
 #define APS_PARAM_FLAGS_NONE ((aps_param_flags)0u)
@@ -297,6 +303,9 @@ typedef struct aps_host_api {
 
     /* [main] [optional] The plugin's latency (GetLatency) changed: while it is active, the host restarts it. */
     aps_result (APS_CALL *latency_changed)(void* ctx);
+
+    /* [main] [optional] The plugin changed its parameters by itself (not an edit): the host reads them again. The plugin's processing has the values already. */
+    aps_result (APS_CALL *parameters_changed)(void* ctx, aps_param_changes changes);
 } aps_host_api;
 
 /* Layout checks: these values were computed by the generator and are verified on the C# side too. */
@@ -402,7 +411,7 @@ APS_ABI_ASSERT(offsetof(aps_plugin_api, set_editor_scale) == 184, "aps_plugin_ap
 APS_ABI_ASSERT(offsetof(aps_plugin_api, get_editor_scale) == 192, "aps_plugin_api.get_editor_scale offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, get_latency) == 200, "aps_plugin_api.get_latency offset");
 APS_ABI_ASSERT(offsetof(aps_plugin_api, parse_param) == 208, "aps_plugin_api.parse_param offset");
-APS_ABI_ASSERT(sizeof(aps_host_api) == 80, "aps_host_api size");
+APS_ABI_ASSERT(sizeof(aps_host_api) == 88, "aps_host_api size");
 APS_ABI_ASSERT(offsetof(aps_host_api, struct_size) == 0, "aps_host_api.struct_size offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, abi_version) == 4, "aps_host_api.abi_version offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, ctx) == 8, "aps_host_api.ctx offset");
@@ -414,6 +423,7 @@ APS_ABI_ASSERT(offsetof(aps_host_api, end_edit) == 48, "aps_host_api.end_edit of
 APS_ABI_ASSERT(offsetof(aps_host_api, set_editor_cursor_visible) == 56, "aps_host_api.set_editor_cursor_visible offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, set_editor_fullscreen) == 64, "aps_host_api.set_editor_fullscreen offset");
 APS_ABI_ASSERT(offsetof(aps_host_api, latency_changed) == 72, "aps_host_api.latency_changed offset");
+APS_ABI_ASSERT(offsetof(aps_host_api, parameters_changed) == 80, "aps_host_api.parameters_changed offset");
 
 #ifdef __cplusplus
 }

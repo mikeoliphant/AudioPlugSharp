@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Runs a CLAP or VST3 plugin as an application: AudioPlugSharpHosting's NativePlugin in the standalone host. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- As the standalone: no recompiling while audio runs -->
+    <TieredCompilation>false</TieredCompilation>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- As the standalone and the DAW bridge: an AudioPlugSharp plugin loaded here shares this process's .NET runtime, and
+       asks for the desktop framework -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AudioPlugSharpHosting.csproj" />
+    <ProjectReference Include="..\..\AudioPlugSharpStandalone\AudioPlugSharpStandalone.csproj" />
+  </ItemGroup>
+
+</Project>

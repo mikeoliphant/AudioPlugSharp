@@ -89,6 +89,8 @@ struct TestHost {
     std::vector<Timer> timers;
     std::vector<int> fds;
     clap_id nextTimerId = 1;
+    int rescans = 0;
+    clap_param_rescan_flags lastRescanFlags = 0;
 
     TestHost() {
         host.clap_version = CLAP_VERSION;
@@ -120,7 +122,10 @@ struct TestHost {
         static const char* names[] = {"debug", "info", "warn", "error", "fatal", "host-misbehaving", "plugin-misbehaving"};
         std::printf("    [plugin %s] %s\n", severity >= 0 && severity <= 6 ? names[severity] : "?", msg);
     }
-    static void rescan(const clap_host_t*, clap_param_rescan_flags) {}
+    static void rescan(const clap_host_t* h, clap_param_rescan_flags flags) {
+        self(h)->rescans++;
+        self(h)->lastRescanFlags = flags;
+    }
     static void clear(const clap_host_t*, clap_id, clap_param_clear_flags) {}
     static void requestFlush(const clap_host_t* h) {
         self(h)->flushRequests++;
@@ -399,8 +404,8 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
 
     // A list of choices (UILayout Test's "Mode": Clean, Crunch, Lead) is stepped, as whole numbers 0 to 2 with names.
     if (std::strcmp(desc->name, "UILayout Test") == 0) {
-        check(paramCount == 2, "UILayout Test has two parameters");
-        if (paramCount == 2) {
+        check(paramCount == 3, "UILayout Test has three parameters");
+        if (paramCount == 3) {
             const clap_param_info_t& mode = infos[1];
             check((mode.flags & CLAP_PARAM_IS_STEPPED) && (mode.flags & CLAP_PARAM_IS_ENUM),
                   "a list of choices is stepped and an enum");
@@ -536,7 +541,7 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
 
     // UILayout Test reports a latency by its Mode: 64, 128 or 256 samples. A change while active asks for a restart,
     // and counts once reactivated.
-    if (std::strcmp(desc->name, "UILayout Test") == 0 && paramCount == 2) {
+    if (std::strcmp(desc->name, "UILayout Test") == 0 && paramCount == 3) {
         const auto* latency = static_cast<const clap_plugin_latency_t*>(plugin->get_extension(plugin, CLAP_EXT_LATENCY));
         check(latency && latency->get(plugin) == 64 && host.latencyChanges == 1 && host.restartRequests == 0,
               "the latency is reported as the plugin activates");
@@ -554,6 +559,30 @@ const clap_plugin_t* testPlugin(const fs::path& path, TestHost& host, const clap
                   latency->get(plugin) == 256 && host.latencyChanges == 2, "the restart reports the new latency");
             setMode(0);
         }
+
+        // Its Preset (Quiet) sets the gain to -12 dB, as a value and not as an edit
+        auto setPreset = [&](double value) {
+            in.add(paramEvent(0, infos[2].id, value));
+            run(1);
+            if (host.callbackRequested.exchange(false)) plugin->on_main_thread(plugin);
+        };
+        out.clear();
+        host.rescans = 0;
+        const int flushesBefore = host.flushRequests;
+        setPreset(1);
+        check(host.rescans == 1 && host.lastRescanFlags == CLAP_PARAM_RESCAN_VALUES, "values the plugin sets ask for one rescan");
+        double gain = -1;
+        char text[64] = {};
+        params->get_value(plugin, infos[0].id, &gain);
+        params->value_to_text(plugin, infos[0].id, gain, text, sizeof(text));
+        check(std::string(text) == "-12.0dB", "get_value has the value the plugin set");
+        run(10);
+        std::printf("    peak after the preset: %.3f\n", audio.peak());
+        check(std::fabs(audio.peak() - 0.1256f) < 0.002f, "the DSP has the value the plugin set");
+        check(out.count(CLAP_EVENT_PARAM_VALUE) == 0 && out.count(CLAP_EVENT_PARAM_GESTURE_BEGIN) == 0 &&
+              host.flushRequests == flushesBefore, "and it isn't reported as an edit");
+        in.add(paramEvent(0, infos[0].id, 0.75)); // as it was
+        setPreset(0);
     }
 
     plugin->stop_processing(plugin);

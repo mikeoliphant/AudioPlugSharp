@@ -66,6 +66,17 @@ enum class LogLevel : int32_t {
     Error = 3,
 };
 
+// What the plugin changed about its parameters (IHostContract.ParametersChanged).
+enum class ParamChanges : uint32_t {
+    None = 0u,
+    Values = 1u,
+    Text = 2u,
+};
+constexpr ParamChanges operator|(ParamChanges a, ParamChanges b) noexcept { return static_cast<ParamChanges>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b)); }
+constexpr ParamChanges operator&(ParamChanges a, ParamChanges b) noexcept { return static_cast<ParamChanges>(static_cast<uint32_t>(a) & static_cast<uint32_t>(b)); }
+constexpr ParamChanges operator^(ParamChanges a, ParamChanges b) noexcept { return static_cast<ParamChanges>(static_cast<uint32_t>(a) ^ static_cast<uint32_t>(b)); }
+constexpr bool hasFlag(ParamChanges value, ParamChanges flag) noexcept { return (static_cast<uint32_t>(value) & static_cast<uint32_t>(flag)) != 0; }
+
 // What kind of values a parameter has.
 enum class ParamFlags : uint32_t {
     None = 0u,
@@ -556,6 +567,9 @@ public:
 
     // [main] [optional] The plugin's latency (GetLatency) changed: while it is active, the host restarts it.
     virtual void latencyChanged() { throw NotSupported{}; }
+
+    // [main] [optional] The plugin changed its parameters by itself (not an edit): the host reads them again. The plugin's processing has the values already.
+    virtual void parametersChanged(ParamChanges changes) { (void)changes; throw NotSupported{}; }
 };
 
 namespace detail
@@ -652,6 +666,17 @@ namespace detail
             catch (const NotSupported&) { return APS_NOT_SUPPORTED; }
             catch (...) { return APS_EXCEPTION; }
         }
+        static aps_result APS_CALL parametersChanged(void* ctx, aps_param_changes changes) noexcept
+        {
+            try
+            {
+                auto& impl = *static_cast<HostApi*>(ctx);
+                impl.parametersChanged(static_cast<ParamChanges>(changes));
+                return APS_OK;
+            }
+            catch (const NotSupported&) { return APS_NOT_SUPPORTED; }
+            catch (...) { return APS_EXCEPTION; }
+        }
     };
 }
 
@@ -669,6 +694,7 @@ inline aps_host_api makeHostApi(HostApi& impl) noexcept
     api.set_editor_cursor_visible = &detail::HostApiThunks::setEditorCursorVisible;
     api.set_editor_fullscreen = &detail::HostApiThunks::setEditorFullscreen;
     api.latency_changed = &detail::HostApiThunks::latencyChanged;
+    api.parameters_changed = &detail::HostApiThunks::parametersChanged;
     return api;
 }
 

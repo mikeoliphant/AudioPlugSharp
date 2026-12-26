@@ -26,6 +26,8 @@ It replaces 0.7's C++/CLI VST3 bridge, which only worked on Windows. The goals w
 
 **Adapters only translate.** Everything that is the same in every format is written once, in C#: event dispatch (**ProcessEvents**), output events, parameter mapping and normalization, state, editor handling. An adapter maps its format's calls and events onto the ABI and does nothing else. That keeps each new format small, and the plugin behaves the same in all of them.
 
+**The other side: hosting plugins.** Native/Hosting loads third-party CLAP and VST3 plugins and gives each one the same ABI, for C++ hosts and, through [AudioPlugSharpHosting](../AudioPlugSharpHosting/README.md), for C# ones. It doesn't use the native core or the managed bridge.
+
 # Hosting .NET
 
 The adapter boots the runtime through hostfxr, using the bridge's runtime config, and calls an `[UnmanagedCallersOnly]` entry point. The adapter finds its own location and loads the plugin assembly next to it: **MyPlugin.clap** loads **MyPlugin.dll**.
@@ -69,6 +71,7 @@ On Linux, the adapters link the C++ runtime statically and are built on Ubuntu 2
 
 - **AudioPlugSharpBridgeTests:** event dispatch, parameter gestures and interpolation, audio ports
 - **AbiGenTests:** the generator
+- **HostTool:** loads the example plugins' CLAP and VST3 bundles through Native/Hosting, so the adapters and the hosting test each other. It can also try any installed plugin.
 - **BridgeTestHost**, **ClapTestHost**, **Vst3TestHost:** native hosts that load real plugins through the adapters. They check processing (including zero allocation), parameters, state and editors, with **Tests/Plugins** as the test plugins.
 
 CI runs all of them on Windows x64, Linux x64 and Linux arm64.

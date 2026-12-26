@@ -150,6 +150,17 @@ internal enum ParamFlags : uint
     IsBypass = 2,
 }
 
+/// <summary>What the plugin changed about its parameters (IHostContract.ParametersChanged).</summary>
+[Flags]
+internal enum ParamChanges : uint
+{
+    None = 0,
+    /// <summary>Their values.</summary>
+    Values = 1,
+    /// <summary>Their names, or how their values are displayed.</summary>
+    Text = 2,
+}
+
 /// <summary>Description of one parameter. Values cross the ABI normalized (0-1).</summary>
 [AbiRecord]
 internal struct ParamInfo
@@ -399,4 +410,10 @@ internal interface IHostContract
 
     /// <summary>The plugin's latency (GetLatency) changed: while it is active, the host restarts it.</summary>
     [MainThread, OptionalMember] void LatencyChanged();
+
+    /// <summary>
+    /// The plugin changed its parameters by itself (not an edit): the host reads them again. The plugin's processing has
+    /// the values already.
+    /// </summary>
+    [MainThread, OptionalMember] void ParametersChanged(ParamChanges changes);
 }

@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Third-party plugins (CLAP, VST3) in C# applications: NativePlugin is an AudioPlugSharp plugin (IAudioPlugin) made from a
+    plugin file, so whatever runs AudioPlugSharp plugins runs those too. The loading is native (AudioPlugSharpBridge/Native/
+    Hosting, in the CMake build), and stages its library in bin/native/<rid>/ here. Not a package yet.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>AudioPlugSharpHosting</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- This machine's platform, named as the CMake build does -->
+    <HostingRid>linux</HostingRid>
+    <HostingRid Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</HostingRid>
+    <HostingRid Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</HostingRid>
+    <HostingRid>$(HostingRid)-$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</HostingRid>
+    <HostingNativeDir>$(MSBuildThisFileDirectory)bin/native/$(HostingRid)/</HostingNativeDir>
+  </PropertyGroup>
+
+  <!-- NativeHost/ is a project of its own. -->
+  <ItemGroup>
+    <Compile Remove="NativeHost/**" />
+    <None Remove="NativeHost/**" />
+  </ItemGroup>
+
+  <!-- The ABI's C# side is internal to the bridge: the same source files -->
+  <ItemGroup>
+    <Compile Include="../AudioPlugSharpBridge/Contract/Contract.cs;../AudioPlugSharpBridge/Contract/AbiAttributes.cs" LinkBase="Abi" />
+    <Compile Include="../AudioPlugSharpBridge/Generated/Abi.g.cs;../AudioPlugSharpBridge/Interop/AbiSupport.cs" LinkBase="Abi" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(HostingNativeDir)*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AudioPlugSharp\AudioPlugSharp.csproj" />
+    <!-- GeneratedEditor, for plugins without one -->
+    <ProjectReference Include="..\AudioPlugSharpUILayout\AudioPlugSharpUILayout.csproj" />
+  </ItemGroup>
+
+  <Target Name="CheckHostingNative" AfterTargets="Build" Condition="!Exists('$(HostingNativeDir)')">
+    <Message Importance="high" Text="AudioPlugSharpHosting: no native library for $(HostingRid) yet, so no plugin can be loaded. Build AudioPlugSharpBridge/Native (CMake), then this again." />
+  </Target>
+
+</Project>

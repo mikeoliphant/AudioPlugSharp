@@ -829,6 +829,16 @@ public:
         if (!api_ || !setUp_ || settingUp_ || api_->getLatency().valueOr(0) == reportedLatency_) return;
         if (handler_) handler_->restartComponent(kLatencyChanged);
     }
+    void parametersChanged(aps::ParamChanges changes) override {
+        int32 flags = 0;
+        if (aps::hasFlag(changes, aps::ParamChanges::Values)) flags |= kParamValuesChanged;
+        if (aps::hasFlag(changes, aps::ParamChanges::Text)) {
+            flags |= kParamTitlesChanged;
+            for (uint32_t i = 0; i < params_.size(); ++i)
+                if (auto info = api_->getParamInfo(i)) params_[i].name = info.value.name;
+        }
+        if (handler_ && flags) handler_->restartComponent(flags);
+    }
 
     // ---- editor (UI thread; called by View) -------------------------------------------------------------
     static const char* platformType() {

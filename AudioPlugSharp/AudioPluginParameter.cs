@@ -92,7 +92,8 @@ namespace AudioPlugSharp
         /// <summary>
         /// The value shown and edited by UI controls (plain units). Setting it reports the edit to the host: as one
         /// value inside a BeginEdit()/EndEdit() gesture, or as a gesture of its own outside one. Set it on the UI
-        /// thread.
+        /// thread. For values that aren't the user's edits, such as a preset's, see
+        /// <see cref="AudioPluginBase.SetParameterValues"/>.
         /// </summary>
         public double EditValue
         {
@@ -446,6 +447,15 @@ namespace AudioPlugSharp
             SetEditValue(GetValueDenormalized(normalizedValue), reportToHost: false);
         }
 
+        // Set by AudioPluginBase.SetParameterValues, until processing gets the edit value
+        internal bool EditValueToProcess
+        {
+            get { return editValueToProcess; }
+            set { editValueToProcess = value; }
+        }
+
+        volatile bool editValueToProcess;
+
         internal void SetEditValue(double value, bool reportToHost)
         {
             if (editValue == value)
@@ -453,7 +463,11 @@ namespace AudioPlugSharp
 
             editValue = value;
 
-            if (reportToHost && (Editor?.Host != null)) // Editor is null before the parameter has been added
+            if (reportToHost && (Editor is AudioPluginBase plugin) && plugin.TakeSetValue(this))
+            {
+                // Not an edit: SetParameterValues tells the host
+            }
+            else if (reportToHost && (Editor?.Host != null)) // Editor is null before the parameter has been added
             {
                 IAudioHost host = Editor.Host;
 

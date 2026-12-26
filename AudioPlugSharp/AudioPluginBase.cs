@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Xml.Serialization;
 
 namespace AudioPlugSharp
@@ -134,6 +135,80 @@ namespace AudioPlugSharp
             parameter.SetEditValue(parameter.DefaultValue, reportToHost: false); // not an edit
         }
 
+        /// <summary>
+        /// Sets parameter values that aren't the user's edits, such as a preset's: <paramref name="setValues"/> sets the
+        /// EditValue of any parameters, as usual. The host gets no edits, which it could record as automation, but is told
+        /// once that values changed. Processing gets the new values with the next block, through HandleParameterChange.
+        /// Call it on the UI thread.
+        /// </summary>
+        public void SetParameterValues(Action setValues)
+        {
+            // Inside another call, which tells the host
+            if (settingValues)
+            {
+                setValues();
+
+                return;
+            }
+
+            settingValues = true;
+            valuesChanged = false;
+
+            try
+            {
+                setValues();
+            }
+            finally
+            {
+                settingValues = false;
+
+                // Also after an exception: some values may have changed
+                if (valuesChanged)
+                {
+                    Volatile.Write(ref valuesToProcess, 1);
+
+                    Host?.ParametersChanged(ParameterChanges.Values);
+                }
+            }
+        }
+
+        bool settingValues;     // UI thread
+        bool valuesChanged;
+        int valuesToProcess;    // Whether any parameter has a value that processing doesn't have yet
+
+        // Whether a parameter's new value is part of SetParameterValues, and not an edit
+        internal bool TakeSetValue(AudioPluginParameter parameter)
+        {
+            if (!settingValues)
+                return false;
+
+            parameter.EditValueToProcess = true;
+            valuesChanged = true;
+
+            return true;
+        }
+
+        // [audio thread] At the block's end, so that the values ramp there across the block
+        void ProcessSetValues()
+        {
+            if ((Volatile.Read(ref valuesToProcess) == 0) || (Interlocked.Exchange(ref valuesToProcess, 0) == 0))
+                return;
+
+            int lastSample = Math.Max((int)Host.CurrentAudioBufferSize - 1, 0);
+
+            for (int i = 0; i < Parameters.Count; i++)
+            {
+                AudioPluginParameter parameter = Parameters[i];
+
+                if (!parameter.EditValueToProcess)
+                    continue;
+
+                parameter.EditValueToProcess = false;
+
+                HandleParameterChange(parameter, parameter.NormalizedEditValue, lastSample);
+            }
+        }
+
         static bool IsBypass(AudioPluginParameter parameter)
         {
             return (parameter is BoolParameter { IsBypass: true });
@@ -263,6 +338,8 @@ namespace AudioPlugSharp
 
         public virtual void PreProcess()
         {
+            ProcessSetValues();
+
             foreach (AudioIOPort input in InputPorts)
             {
                 input.ReadData();

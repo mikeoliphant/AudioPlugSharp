@@ -622,8 +622,8 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
     }
     // A list of choices (UILayout Test's "Mode": Clean, Crunch, Lead): two steps, a list, names, steps as plain values.
     if (t.name == "UILayout Test") {
-        check(paramCount == 2, "UILayout Test has two parameters");
-        if (paramCount == 2) {
+        check(paramCount == 3, "UILayout Test has three parameters");
+        if (paramCount == 3) {
             const ParameterInfo& mode = params[1];
             check(mode.stepCount == 2 && (mode.flags & ParameterInfo::kIsList), "a list of choices has 2 steps and is a list");
             String128 text{};
@@ -678,7 +678,7 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
         check(inst->processor->setProcessing(true) == kResultOk, "setProcessing(true)");
 
         // UILayout Test reports a latency by its Mode (64, 128 or 256 samples): a change while active is reported.
-        if (t.name == "UILayout Test" && paramCount == 2) {
+        if (t.name == "UILayout Test" && paramCount == 3) {
             auto& handler = inst->handler;
             check(inst->processor->getLatencySamples() == 64 && handler.restarts == 0, "the latency is reported once set up");
             inst->controller->setParamNormalized(params[1].id, 1.0);
@@ -706,6 +706,25 @@ bool testPlugin(const fs::path& bundle, Tested& t) {
                 proc.params.add(params[0].id, 128, 0.5);
                 proc.run(inst->processor, 3);
                 check(std::fabs(audio.peak() - 0.5) < 0.01, "a mid-block change point holds afterwards");
+                // UILayout Test's Preset (Quiet) sets the gain to -12 dB, as a value and not as an edit
+                if (t.name == "UILayout Test" && paramCount == 3) {
+                    auto& handler = inst->handler;
+                    const int restarts = handler.restarts, edits = handler.total();
+                    inst->controller->setParamNormalized(params[2].id, 0.5);
+                    check(handler.restarts == restarts + 1 && handler.lastRestartFlags == kParamValuesChanged,
+                          "values the plugin sets are reported once");
+                    check(handler.total() == edits, "and not as edits");
+                    String128 text{};
+                    inst->controller->getParamStringByValue(params[0].id, inst->controller->getParamNormalized(params[0].id), text);
+                    check(narrow(text) == "-12.0dB", "getParamNormalized has the value the plugin set");
+                    proc.run(inst->processor, 10);
+                    std::printf("    peak after the preset: %.3f\n", audio.peak());
+                    check(std::fabs(audio.peak() - 0.1256) < 0.002, "the DSP has the value the plugin set");
+                    inst->controller->setParamNormalized(params[2].id, 0.0); // as it was
+                    inst->controller->setParamNormalized(params[0].id, 0.5);
+                    proc.params.add(params[0].id, 0, 0.5);
+                    proc.run(inst->processor, 3);
+                }
             } else if (hasInput) {
                 // Another effect (ParameterEditorExample): it passes sound
                 check(proc.run(inst->processor, 10), "process");

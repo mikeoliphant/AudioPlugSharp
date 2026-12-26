@@ -79,6 +79,16 @@ For controls of your own, setting a parameter's **EditValue** or **NormalizedEdi
 
 For knobs and sliders, call the parameter's **BeginEdit()** when the user grabs the control and **EndEdit()** when they let go. The DAW then records the movement as one gesture, which automation modes such as touch and latch need.
 
+Setting many values at once, such as a preset's, isn't an edit: a DAW could record it as automation. Do it inside your plugin's **SetParameterValues**, and the DAW is told once that values changed:
+
+```csharp
+SetParameterValues(() =>
+{
+    gain.EditValue = preset.Gain;
+    tone.EditValue = preset.Tone;
+});
+```
+
 Bind controls that work in a 0-1 range to **NormalizedEditValue**: it also works for parameters whose minimum is -inf dB.
 
 ## Audio Controls

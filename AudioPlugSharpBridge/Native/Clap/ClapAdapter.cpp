@@ -280,6 +280,28 @@ public:
     void latencyChanged() override {
         if (active_ && api_->getLatency().valueOr(0) != latency_) host_->request_restart(host_);
     }
+    // The host reads the values from values_, which so far has what the host and the plugin's edits set.
+    void parametersChanged(aps::ParamChanges changes) override {
+        clap_param_rescan_flags flags = 0;
+        if (aps::hasFlag(changes, aps::ParamChanges::Values)) {
+            flags |= CLAP_PARAM_RESCAN_VALUES;
+            for (uint32_t i = 0; i < params_.size(); ++i) {
+                const double value = api_->getParamNormalized(i).valueOr(pluginValues_[i]);
+                // Not changed by the plugin: values_ can have a newer one, from the host
+                if (std::fabs(value - pluginValues_[i]) < 1e-9) continue;
+                pluginValues_[i] = value;
+                values_[i].store(value, std::memory_order_relaxed);
+                valueDirty_[i].store(false, std::memory_order_relaxed);
+                if (!active_) pending_[i] = NAN; // an older value for the DSP
+            }
+        }
+        if (aps::hasFlag(changes, aps::ParamChanges::Text)) {
+            flags |= CLAP_PARAM_RESCAN_TEXT | CLAP_PARAM_RESCAN_INFO;
+            for (uint32_t i = 0; i < params_.size(); ++i)
+                if (auto info = api_->getParamInfo(i)) params_[i].info.name = info.value.name;
+        }
+        if (hostParams_ && flags) hostParams_->rescan(host_, flags);
+    }
 
 private:
     static Instance* self(const clap_plugin_t* p) { return static_cast<Instance*>(p->plugin_data); }
@@ -324,6 +346,7 @@ private:
             params_.push_back({id, p});
         }
         pending_.assign(count, NAN);
+        pluginValues_.assign(count, NAN);
         values_ = std::make_unique<std::atomic<double>[]>(count);
         valueDirty_ = std::make_unique<std::atomic<bool>[]>(count);
         refreshValues();
@@ -419,7 +442,8 @@ private:
 
     void refreshValues() {
         for (uint32_t i = 0; i < params_.size(); ++i) {
-            values_[i].store(api_->getParamNormalized(i).valueOr(params_[i].info.defaultNormalized), std::memory_order_relaxed);
+            pluginValues_[i] = api_->getParamNormalized(i).valueOr(params_[i].info.defaultNormalized);
+            values_[i].store(pluginValues_[i], std::memory_order_relaxed);
             valueDirty_[i].store(false, std::memory_order_relaxed);
         }
     }
@@ -443,7 +467,13 @@ private:
         if (!valuesNeedSync_.exchange(false, std::memory_order_acq_rel)) return;
         for (uint32_t i = 0; i < params_.size(); ++i)
             if (valueDirty_[i].exchange(false, std::memory_order_acq_rel))
-                api_->setParamNormalized(i, values_[i].load(std::memory_order_relaxed));
+                setPluginValue(i, values_[i].load(std::memory_order_relaxed));
+    }
+
+    // Main thread. pluginValues_ first: the plugin may answer with parametersChanged.
+    void setPluginValue(uint32_t index, double value) {
+        pluginValues_[index] = value;
+        api_->setParamNormalized(index, value);
     }
 
     // Host events + plugin edits -> the bridge's sorted event array. Also forwards plugin edits to the host.
@@ -579,8 +609,10 @@ private:
     }
 
     void queueEdit(const Edit& edit) {
-        if (edit.kind == Edit::Value && edit.index < params_.size())
+        if (edit.kind == Edit::Value && edit.index < params_.size()) {
+            pluginValues_[edit.index] = edit.value;
             values_[edit.index].store(edit.value, std::memory_order_relaxed); // the edit value is already set
+        }
         if (!edits_.push(edit)) moduleLog("parameter edit queue full; edit dropped");
         if (hostParams_) hostParams_->request_flush(host_);
         if (edit.kind == Edit::End && hostState_) hostState_->mark_dirty(host_);
@@ -759,10 +791,10 @@ private:
             auto it = idToIndex_.find(e->param_id);
             if (it == idToIndex_.end()) continue;
             const double v = fromClapValue(it->second, e->value);
-            api_->setParamNormalized(it->second, v);
             values_[it->second].store(v, std::memory_order_relaxed);
             pending_[it->second] = v;
             havePending_.store(true, std::memory_order_release);
+            setPluginValue(it->second, v);
         }
     }
 
@@ -1070,6 +1102,7 @@ private:
 
     SpscQueue<Edit, 512> edits_;
     std::vector<double> pending_;          // host values set while inactive (NaN = none)
+    std::vector<double> pluginValues_;     // main thread: the plugin's edit values, as last set or read here
     std::atomic<bool> havePending_{false};
 
     std::unique_ptr<std::atomic<double>[]> values_;   // current normalized value per parameter (get_value)

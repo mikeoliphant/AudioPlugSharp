@@ -298,6 +298,7 @@ internal sealed unsafe class ManagedHost : IAudioHost
         int fullscreen = Interlocked.Exchange(ref _pendingFullscreen, NoRequest);
         if (fullscreen != NoRequest) ApplyFullscreen(fullscreen != 0);
         FlushLatencyChange();
+        FlushParameterChanges();
     }
 
     /// <summary>
@@ -310,6 +311,7 @@ internal sealed unsafe class ManagedHost : IAudioHost
         Volatile.Write(ref _pendingFullscreen, NoRequest);
         FlushEdits();
         FlushLatencyChange();
+        FlushParameterChanges();
         IsEditorFullscreen = false;
     }
 
@@ -366,6 +368,40 @@ internal sealed unsafe class ManagedHost : IAudioHost
     private void ForwardLatencyChange()
     {
         try { _native.LatencyChanged(); }
+        catch (AbiCallException) { /* not supported by this adapter */ }
+    }
+
+    // ---- IAudioHost: parameters the plugin changed itself (any thread but the audio thread) ---
+
+    // Changed on another thread, and not forwarded yet (FlushEditorRequests)
+    private int _parameterChangesPending;
+
+    // Like edits, not while the plugin is initialized or loads its state: the host reads the parameters after those
+    public void ParametersChanged(ParameterChanges changes)
+    {
+        if (!EditsEnabled) return;
+
+        if (Environment.CurrentManagedThreadId == _mainThreadId)
+        {
+            FlushEdits();
+            ForwardParameterChanges(changes);
+        }
+        else
+        {
+            Interlocked.Or(ref _parameterChangesPending, (int)changes);
+        }
+    }
+
+    private void FlushParameterChanges()
+    {
+        int changes = Interlocked.Exchange(ref _parameterChangesPending, 0);
+
+        if (changes != 0) ForwardParameterChanges((ParameterChanges)changes);
+    }
+
+    private void ForwardParameterChanges(ParameterChanges changes)
+    {
+        try { _native.ParametersChanged((ParamChanges)(uint)changes); }
         catch (AbiCallException) { /* not supported by this adapter */ }
     }
 
