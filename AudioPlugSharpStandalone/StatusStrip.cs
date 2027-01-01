@@ -14,7 +14,7 @@ namespace AudioPlugSharpStandalone;
 /// order, as many as fit beside the button, the first that doesn't fit cut short (see <see cref="StatusRow"/>). Runs
 /// on the UI thread.
 /// </summary>
-public class StatusStrip : IDisposable
+public class StatusStrip : IDisposable, IInputTarget
 {
     /// <summary>The strip's height in logical units (the default font is 26 high).</summary>
     public const int Height = 36;
@@ -139,11 +139,11 @@ public class StatusStrip : IDisposable
         }
 
         window.Resized += host.Resize;
-        window.Input += OnInput;
+        window.InputTarget = this;
 
         // Detached, its window's close button closes the panel (which puts it back), and it can move to another
         // monitor on its own.
-        window.CloseRequested += () =>
+        window.CloseHandler = () =>
         {
             SetOpen(false);
 
@@ -398,45 +398,30 @@ public class StatusStrip : IDisposable
         panel!.Visible = divider!.Visible = open;
         audioButton!.SetPressed(open);
 
-        if (!open) host.ReleaseAllInput();
+        if (!open) layout.InputManager.ReleaseAllInput();
 
         layout.UpdateLayout();
 
         OpenChanged?.Invoke();
     }
 
-    // The mouse is the layout's (the Audio button, the panel).
-    bool OnInput(in WindowInputEvent e)
+    // The mouse is the layout's (the Audio button, the panel), and the keys aren't
+    bool IInputTarget.HandleInput(in WindowInputEvent e)
     {
         switch (e.Type)
         {
-            case WindowInputEventType.MouseMove:
-                host.MouseMove(e.X, e.Y);
-
-                return true;
-
-            case WindowInputEventType.MouseDown:
-            case WindowInputEventType.MouseUp:
-                host.MouseButton((int)e.Button, e.Type == WindowInputEventType.MouseDown, e.X, e.Y);
-
-                // On the strip itself (not the panel): the host gives the keys back to the editor.
-                if (e.Type == WindowInputEventType.MouseDown && e.Y < Height * layout.TotalScale) Clicked?.Invoke();
-
-                return true;
-
-            case WindowInputEventType.MouseWheel:
-                host.MouseMove(e.X, e.Y);
-                host.MouseWheel(e.WheelDelta);
-
-                return true;
-
-            case WindowInputEventType.MouseLeave:
-                host.MouseLeave();
-
+            case WindowInputEventType.KeyDown:
+            case WindowInputEventType.KeyUp:
+            case WindowInputEventType.Text:
                 return false;
         }
 
-        return false;
+        bool used = layout.InputManager.HandleInput(e);
+
+        // On the strip itself (not the panel): the host gives the keys back to the editor
+        if ((e.Type == WindowInputEventType.MouseDown) && (e.Y < Height * layout.TotalScale)) Clicked?.Invoke();
+
+        return used;
     }
 
     public void Dispose()

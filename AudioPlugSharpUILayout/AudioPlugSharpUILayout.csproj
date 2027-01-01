@@ -3,7 +3,7 @@
 	<!--
 		UILayout editors for AudioPlugSharp plugins (AudioPluginUILayout): a UILayout layout, drawn with OpenGL,
 		drawn into the editor window the host provides. Cross-platform (Windows, Linux X11, macOS).
-		UILayout comes from its NuGet packages, or from a checkout when UILayoutDir is set (UILayout.props). Its package
+		UILayout comes from the submodule, another checkout or its NuGet packages (UILayout.props). Our package
 		depends on the UILayout.OpenGL package. No images of its own: its controls use UILayout's.
 	-->
 	<PropertyGroup>

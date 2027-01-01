@@ -32,7 +32,7 @@ namespace AudioPlugSharpStandalone;
 /// The status strip below the editor shows the audio device and opens the audio settings. An app that opens them from
 /// its own UI hides it (<see cref="StatusStripMode"/>) and calls <see cref="IStandaloneHost.ShowAudioSettings"/>.
 /// </summary>
-public class StandaloneHost
+public class StandaloneHost : IInputTarget
 {
     // The plugin, for a host of one; or the plugins loaded while it runs (internal constructor without a plugin).
     readonly PluginInstance? instance;
@@ -485,7 +485,7 @@ public class StandaloneHost
 
             editorWindow.KeepControl(); // a MonoGame editor (an older AudioPlugSharpUILayout) wraps the window with SDL
 
-            editorWindow.Input += EditorInput;
+            editorWindow.InputTarget = this;
             editorWindow.Resized += EditorWindowResized;
         }
 
@@ -494,7 +494,7 @@ public class StandaloneHost
 
         window.Resized += ArrangeChildren;
         window.ScaleChanged += ScaleChanged;
-        window.CloseRequested += () =>
+        window.CloseHandler = () =>
         {
             // Unsaved changes: the list asks first, and quits after Save or Don't save (the loop's end closes everything)
             if (rack?.HasUnsavedChanges() == true)
@@ -896,7 +896,7 @@ public class StandaloneHost
         audioSettingsRequested = true;
     }
 
-    bool EditorInput(in WindowInputEvent e)
+    bool IInputTarget.HandleInput(in WindowInputEvent e)
     {
         if (!editorOpen) return false;
         var inputEvent = new EditorInputEvent

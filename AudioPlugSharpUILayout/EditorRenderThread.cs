@@ -199,7 +199,7 @@ namespace AudioPlugSharpUILayout
             {
                 inputDropped = false;
 
-                host.ReleaseAllInput();
+                host.Layout?.InputManager.ReleaseAllInput();
             }
         }
     }

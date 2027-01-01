@@ -2,6 +2,7 @@
 using System.Reflection;
 using AudioPlugSharp;
 using UILayout;
+using UILayout.Windowing;
 
 namespace AudioPlugSharpUILayout
 {
@@ -381,70 +382,26 @@ namespace AudioPlugSharpUILayout
         }
 
         /// <summary>
-        /// Passes an input event to the host, on the host's thread. Returns whether the editor used it.
+        /// Passes an input event to the layout, on the host's thread. Returns whether the editor used it, except for keys (see
+        /// EditorWantsKey). Mouse buttons the window loses track of (capture taken by another window) arrive as MouseUp.
         /// </summary>
         internal static bool ApplyInput(GpuHost host, in EditorInputEvent inputEvent)
         {
-            switch (inputEvent.Type)
+            if (host.Layout == null)
+                return false;
+
+            // The same values, by another name: AudioPlugSharp itself doesn't know UILayout
+            return host.Layout.InputManager.HandleInput(new WindowInputEvent
             {
-                case EditorInputEventType.MouseMove:
-                    host.MouseMove(inputEvent.X, inputEvent.Y);
-                    return true;
-
-                case EditorInputEventType.MouseDown:
-                case EditorInputEventType.MouseUp:
-                    host.MouseButton((int)inputEvent.Button, inputEvent.Type == EditorInputEventType.MouseDown, inputEvent.X, inputEvent.Y);
-                    return true;
-
-                case EditorInputEventType.MouseWheel:
-                    host.MouseMove(inputEvent.X, inputEvent.Y);
-                    host.MouseWheel(inputEvent.WheelDelta);
-                    return true;
-
-                case EditorInputEventType.MouseLeave:
-                    host.MouseLeave();
-
-                    return false;
-
-                case EditorInputEventType.KeyDown:
-                case EditorInputEventType.KeyUp:
-                    host.Key((InputKey)inputEvent.Key, inputEvent.Type == EditorInputEventType.KeyDown);
-
-                    // Keys are polled by UILayout, so there is no "handled" answer here (see EditorWantsKey)
-                    return false;
-
-                case EditorInputEventType.Text:
-                    return TextInput(host, inputEvent.Character);
-
-                case EditorInputEventType.FocusLost:
-                    // Keys only: a drag in progress continues until its button is released. Mouse buttons the
-                    // window loses track of (capture taken by another window) arrive as MouseUp from the host.
-                    host.ReleaseAllKeys();
-                    return true;
-
-                default:
-                    return false;
-            }
-        }
-
-        static bool TextInput(GpuHost host, int codePoint)
-        {
-            // No control characters; Backspace/Enter are keys.
-            if ((codePoint < 0x20) || (codePoint == 0x7F))
-                return false;
-
-            if (codePoint <= 0xFFFF)
-                return host.TextInput((char)codePoint);
-
-            if (codePoint > 0x10FFFF)
-                return false;
-
-            // Outside the BMP: UILayout takes UTF-16 code units.
-            int v = codePoint - 0x10000;
-
-            bool used = host.TextInput((char)(0xD800 + (v >> 10)));
-
-            return host.TextInput((char)(0xDC00 + (v & 0x3FF))) || used;
+                Type = (WindowInputEventType)inputEvent.Type,
+                Modifiers = (KeyModifiers)inputEvent.Modifiers,
+                X = inputEvent.X,
+                Y = inputEvent.Y,
+                Button = (MouseButton)inputEvent.Button,
+                WheelDelta = inputEvent.WheelDelta,
+                Key = inputEvent.Key,
+                Character = inputEvent.Character
+            });
         }
 
         public override bool SetEditorSize(uint width, uint height)

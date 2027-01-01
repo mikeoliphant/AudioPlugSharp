@@ -8,7 +8,7 @@ namespace AudioPlugSharpStandalone;
 /// stays above its owner, so a maximized or fullscreen editor would hide the plugin list for good. Closing it (or <see cref="Close"/>) closes only the editor, as in a DAW: the plugin runs on, and
 /// <see cref="Open"/> shows its editor again, where it was. Used on the UI thread.
 /// </summary>
-internal class PluginWindow
+internal class PluginWindow : IInputTarget
 {
     const int KeyF11 = 0x7A;
     const uint GeneratedEditorMinWidth = 400;
@@ -128,13 +128,13 @@ internal class PluginWindow
 
         editorWindow.KeepControl(); // a MonoGame editor (an older AudioPlugSharpUILayout) wraps the window with SDL
 
-        editorWindow.Input += EditorInput;
+        editorWindow.InputTarget = this;
         editorWindow.Resized += EditorWindowResized;
 
         window.Resized += WindowResized;
         window.ScaleChanged += ScaleChanged;
 
-        window.CloseRequested += () =>
+        window.CloseHandler = () =>
         {
             CloseEditor(); // while its window still exists
 
@@ -228,7 +228,7 @@ internal class PluginWindow
             instance.IsEditorFullscreen = editorWindow.SetFullscreen(fullscreen);
     }
 
-    bool EditorInput(in WindowInputEvent e)
+    bool IInputTarget.HandleInput(in WindowInputEvent e)
     {
         if (editorWindow == null) return false;
 

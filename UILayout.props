@@ -3,18 +3,20 @@
 	<!--
 		Where UILayout comes from, for AudioPlugSharpUILayout, the standalone and the UILayout example:
 
-		- by default, its NuGet packages at UILayoutVersion (UILayout.OpenGL, and UILayout.ImageSheetProcessor for the
-		  projects with image sheets);
-		- from a checkout when UILayoutDir is set: its projects are referenced instead, for working on UILayout and
-		  AudioPlugSharp together. The Dependencies/UILayout submodule is one (-p:UILayoutDir=Dependencies/UILayout/ on
-		  a command line, or in a Directory.Build.props); a plugin with its own UILayout checkout sets it to that, so
-		  only one copy of UILayout is built.
+		- by default, the Dependencies/UILayout submodule: its projects are referenced;
+		- another checkout when UILayoutDir is set to one (-p:UILayoutDir=<path>/ on a command line, or in a
+		  Directory.Build.props): a plugin with its own UILayout checkout sets it to that, so only one copy of UILayout
+		  is built;
+		- with -p:UILayoutFromPackages=true, its NuGet packages at UILayoutVersion (UILayout.OpenGL, and
+		  UILayout.ImageSheetProcessor for the projects with image sheets). They must have what the submodule has, also for
+		  a release of our own packages: those depend on UILayout's either way, at the submodule's version by default.
 
-		Each project imports this before its references, and ImageSheets.targets from the checkout only when UILayoutDir
-		is set (the processor package imports its own copy).
+		Each project imports this before its references, and ImageSheets.targets from the checkout if it uses one
+		(the processor package imports its own copy).
 	-->
 	<PropertyGroup>
 		<UILayoutVersion>0.2.0-preview.3</UILayoutVersion>
+		<UILayoutDir Condition="'$(UILayoutDir)' == '' and '$(UILayoutFromPackages)' != 'true'">$(MSBuildThisFileDirectory)Dependencies/UILayout/</UILayoutDir>
 		<UILayoutFromSource>false</UILayoutFromSource>
 		<UILayoutFromSource Condition="'$(UILayoutDir)' != ''">true</UILayoutFromSource>
 	</PropertyGroup>
